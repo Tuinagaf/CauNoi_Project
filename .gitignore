@@ -53,3 +53,4 @@ Thumbs.db
 
 # Nếu bạn dùng tool để quản lý biến môi trường
 .env
+serviceAccountKey.json

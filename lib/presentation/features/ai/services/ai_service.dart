@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class AiService {
   // URL của Server Python (Sử dụng IP thực của máy tính cho LDPlayer)
-  static const String _baseUrl = 'http://192.168.110.67:8000';
+  static const String _baseUrl = 'http://172.26.36.152:8000';
 
   static bool get isConfigured => true;
 

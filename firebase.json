@@ -1,1 +1,44 @@
-{"flutter":{"platforms":{"android":{"default":{"projectId":"badminton-community-app","appId":"1:798972746133:android:5756eaa97adfd41183be9c","fileOutput":"android/app/google-services.json"}},"ios":{"default":{"projectId":"badminton-community-app","appId":"1:798972746133:ios:c2f03056bb495b5683be9c","uploadDebugSymbols":false,"fileOutput":"ios/Runner/GoogleService-Info.plist"}},"macos":{"default":{"projectId":"badminton-community-app","appId":"1:798972746133:ios:c2f03056bb495b5683be9c","uploadDebugSymbols":false,"fileOutput":"macos/Runner/GoogleService-Info.plist"}},"dart":{"lib/firebase_options.dart":{"projectId":"badminton-community-app","configurations":{"android":"1:798972746133:android:5756eaa97adfd41183be9c","ios":"1:798972746133:ios:c2f03056bb495b5683be9c","macos":"1:798972746133:ios:c2f03056bb495b5683be9c","web":"1:798972746133:web:4a6554ab7517216a83be9c","windows":"1:798972746133:web:cd970c02accf983283be9c"}}}}}}
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "badminton-community-app",
+          "appId": "1:798972746133:android:5756eaa97adfd41183be9c",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "ios": {
+        "default": {
+          "projectId": "badminton-community-app",
+          "appId": "1:798972746133:ios:c2f03056bb495b5683be9c",
+          "uploadDebugSymbols": false,
+          "fileOutput": "ios/Runner/GoogleService-Info.plist"
+        }
+      },
+      "macos": {
+        "default": {
+          "projectId": "badminton-community-app",
+          "appId": "1:798972746133:ios:c2f03056bb495b5683be9c",
+          "uploadDebugSymbols": false,
+          "fileOutput": "macos/Runner/GoogleService-Info.plist"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "badminton-community-app",
+          "configurations": {
+            "android": "1:798972746133:android:5756eaa97adfd41183be9c",
+            "ios": "1:798972746133:ios:c2f03056bb495b5683be9c",
+            "macos": "1:798972746133:ios:c2f03056bb495b5683be9c",
+            "web": "1:798972746133:web:4a6554ab7517216a83be9c",
+            "windows": "1:798972746133:web:cd970c02accf983283be9c"
+          }
+        }
+      }
+    }
+  }
+}
