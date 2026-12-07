@@ -1,27 +1,24 @@
 import 'package:badminton_app/presentation/features/review/providers/review_provider.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 import '../../../../core/constants/app_colors.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import '../../../common_widgets/main_header.dart';
-import '../../../common_widgets/main_footer.dart';
+import '../../../../data/models/match_post_view_model.dart';
+import '../../../../data/models/sub_court_model.dart';
+import '../../../common_widgets/cau_noi_widgets.dart';
+import '../../booking/pages/booking_screen.dart';
+import '../../community/pages/match_join_handler.dart';
+import '../../community/providers/community_provider.dart';
 import '../../community/widgets/match_card.dart';
 import '../../community/widgets/match_detail_dialog.dart';
-import '../../community/providers/community_provider.dart';
-import '../../community/pages/community_screen.dart';
-import '../../community/pages/match_join_handler.dart';
-import '../../activity/pages/activity_screen.dart';
-import '../../court/pages/home_screen.dart';
-import '../../auth/providers/user_provider.dart';
-import '../../../../data/models/sub_court_model.dart';
-import '../../../../data/models/match_post_view_model.dart';
-import '../../court/widgets/court_detail_widgets.dart';
-import '../providers/user_repository_provider.dart';
 import '../../review/widgets/review_tile.dart';
-import '../../../../core/utils/fixed_fab_location.dart';
-import '../../ai/pages/ai_chat_screen.dart';
+import '../providers/court_provider.dart';
+import '../widgets/court_detail_widgets.dart';
+
+/// Màn hình 05 · Chi tiết sân (Cầu Nối)
 class CourtDetailScreen extends ConsumerStatefulWidget {
   final String courtName;
   final SubCourtModel subCourt;
@@ -37,8 +34,15 @@ class CourtDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _CourtDetailScreenState extends ConsumerState<CourtDetailScreen> {
-  bool isFavorite = false;
+  bool _isFavorite = false;
   int? _selectedStarFilter;
+
+  final List<String> _courtImages = const [
+    'assets/images/chitiet.png',
+    'assets/images/chitiet1.png',
+    'assets/images/chitiet2.png',
+    'assets/images/san4.jpg',
+  ];
 
   void _showMatchDetail(BuildContext context, MatchPostViewModel match) {
     showDialog(
@@ -49,75 +53,209 @@ class _CourtDetailScreenState extends ConsumerState<CourtDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final userAsync = ref.watch(userDataProvider);
+    final courtAsync = ref.watch(singleCourtProvider);
     final postsAsync = ref.watch(communityPostsProvider);
-
-    // ✅ FIX: dùng đúng subCourtId động, không hardcode
     final reviewsAsync =
         ref.watch(courtReviewsProvider(widget.subCourt.subCourtId));
 
-    final List<String> courtImages = [
-      'assets/images/chitiet.png',
-      'assets/images/chitiet1.png',
-      'assets/images/chitiet2.png',
-      'assets/images/san4.jpg',
-    ];
+    final court = courtAsync.value;
+    final address = court?.address.isNotEmpty == true
+        ? court!.address
+        : 'TP. Hồ Chí Minh';
+    final pricePerHour =
+        (court?.pricePerHour ?? 0) > 0 ? court!.pricePerHour.toInt() : 120000;
+    final openTime =
+        court?.openTime.isNotEmpty == true ? court!.openTime : '05:00';
+    final closeTime =
+        court?.closeTime.isNotEmpty == true ? court!.closeTime : '22:00';
+    final mapCenter = (court != null && court.latitude != 0 && court.longitude != 0)
+        ? LatLng(court.latitude, court.longitude)
+        : const LatLng(10.73, 106.7);
+    final formatter = NumberFormat('#,###', 'vi_VN');
 
-    final userName = userAsync.maybeWhen(
-      data: (data) => data?['full_name'] ?? 'Người dùng',
-      orElse: () => 'Người dùng',
-    );
-    final avatarBase64 = userAsync.maybeWhen(
-      data: (data) => data?['avatar_base64'],
-      orElse: () => null,
-    );
+    final reviewsList = reviewsAsync.value ?? [];
+    final avgRating = reviewsList.isEmpty
+        ? 4.8
+        : reviewsList.map((r) => r.ratingScore).reduce((a, b) => a + b) /
+            reviewsList.length;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFE5E5CA),
-      appBar: MainHeader(
-        userName: userName,
-        avatarBase64: avatarBase64,
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        title: const Text('Chi tiết sân'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: () => Navigator.pop(context),
+        ),
+        actions: [
+          IconButton(
+            icon: Icon(
+              _isFavorite
+                  ? Icons.favorite_rounded
+                  : Icons.favorite_border_rounded,
+              color: _isFavorite ? AppColors.error : AppColors.primary,
+            ),
+            onPressed: () => setState(() => _isFavorite = !_isFavorite),
+          ),
+        ],
       ),
       body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 6, 20, 120),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Tiêu đề
-            CourtHeader(title: 'Chi tiết ${widget.subCourt.subCourtName}'),
-
-            // Ảnh carousel
-            CourtImageCarousel(images: courtImages),
-
-            const SizedBox(height: 16),
-
-            // Giá + Yêu thích + Đặt sân
-            CourtPricingCard(
-              courtName: widget.courtName,
-              subCourt: widget.subCourt,
-              onFavoriteChanged: (isFav) {
-                setState(() {});
-              },
+            // Hero Carousel
+            SizedBox(
+              height: 210,
+              child: PageView.builder(
+                itemCount: _courtImages.length,
+                itemBuilder: (context, index) {
+                  return ClipRRect(
+                    borderRadius: BorderRadius.circular(18),
+                    child: Image.asset(
+                      _courtImages[index],
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Container(
+                        color: AppColors.primarySoft,
+                        child: const Icon(
+                          Icons.sports_tennis_rounded,
+                          size: 48,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
             ),
+            const SizedBox(height: 14),
 
+            // Rating & Hours Badges
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                CauNoiPill(
+                  label:
+                      '${avgRating.toStringAsFixed(1)} · ${reviewsList.length} đánh giá',
+                  icon: Icons.star_rounded,
+                ),
+                CauNoiPill(
+                  label: 'Mở cửa $openTime–$closeTime',
+                  backgroundColor: AppColors.accentLime,
+                  textColor: AppColors.primaryDark,
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+
+            // Title & Address
+            Text(
+              '${widget.courtName} · ${widget.subCourt.subCourtName}',
+              style: const TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.w900,
+                color: AppColors.textPrimary,
+                letterSpacing: -0.4,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              address,
+              style: const TextStyle(
+                fontSize: 13.5,
+                color: AppColors.textSecondary,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 18),
+
+            const Text(
+              'Không gian cho trận hay',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Thảm PVC tiêu chuẩn êm chân, trần cao thoáng mát và ánh sáng đều. Phù hợp đánh đôi, tập luyện và giao lưu sau giờ làm.',
+              style: TextStyle(
+                fontSize: 13.5,
+                color: AppColors.textSecondary,
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            const Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                CauNoiPill(
+                  label: 'Thảm PVC',
+                  backgroundColor: AppColors.surfaceMuted,
+                  textColor: AppColors.textSecondary,
+                ),
+                CauNoiPill(
+                  label: 'Gửi xe miễn phí',
+                  backgroundColor: AppColors.surfaceMuted,
+                  textColor: AppColors.textSecondary,
+                ),
+                CauNoiPill(
+                  label: 'Phòng thay đồ',
+                  backgroundColor: AppColors.surfaceMuted,
+                  textColor: AppColors.textSecondary,
+                ),
+                CauNoiPill(
+                  label: 'Nước uống',
+                  backgroundColor: AppColors.surfaceMuted,
+                  textColor: AppColors.textSecondary,
+                ),
+                CauNoiPill(
+                  label: 'Thuê vợt',
+                  backgroundColor: AppColors.surfaceMuted,
+                  textColor: AppColors.textSecondary,
+                ),
+              ],
+            ),
             const SizedBox(height: 16),
 
-            // Khung giờ trống
+            // Pricing Info Card
+            CauNoiCard(
+              child: Column(
+                children: [
+                  _infoLine('Giờ mở cửa', '$openTime–$closeTime mỗi ngày'),
+                  const SizedBox(height: 10),
+                  _infoLine('Khung giờ vàng (05–07h, 20–22h)', '40.000 đ/giờ'),
+                  const SizedBox(height: 10),
+                  _infoLine(
+                    'Khung giờ tiêu chuẩn',
+                    '${formatter.format(pricePerHour)} đ/giờ',
+                  ),
+                  const SizedBox(height: 10),
+                  _infoLine('Đặt cọc giữ sân', '30% tiền sân (khi tìm đồng đội)'),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+
+            // Available Time Slots Widget (giữ nguyên logic kiểm tra giờ trống Firestore)
             AvailableTimeSlotsWidget(
               subCourt: widget.subCourt,
               selectedDate: DateTime.now(),
             ),
+            const SizedBox(height: 18),
 
-            const SizedBox(height: 16),
-
-            const SizedBox(height: 16),
-
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+            // Map Location
+            ClipRRect(
+              borderRadius: BorderRadius.circular(18),
               child: SizedBox(
-                height: 200,
+                height: 190,
                 child: FlutterMap(
-                  options: const MapOptions(
-                    initialCenter: LatLng(10.73, 106.7),
+                  options: MapOptions(
+                    initialCenter: mapCenter,
                     initialZoom: 15.0,
                   ),
                   children: [
@@ -130,13 +268,36 @@ class _CourtDetailScreenState extends ConsumerState<CourtDetailScreen> {
                     MarkerLayer(
                       markers: [
                         Marker(
-                          point: LatLng(10.73, 106.7),
-                          width: 40,
+                          point: mapCenter,
+                          width: 150,
                           height: 40,
-                          child: const Icon(
-                            Icons.location_on,
-                            color: Colors.red,
-                            size: 40,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: AppColors.primaryDark,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(Icons.location_on_rounded,
+                                    color: AppColors.accentLime, size: 15),
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Text(
+                                    widget.subCourt.subCourtName,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ],
@@ -145,197 +306,234 @@ class _CourtDetailScreenState extends ConsumerState<CourtDetailScreen> {
                 ),
               ),
             ),
+            const SizedBox(height: 22),
 
-            const SizedBox(height: 16),
-
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Đánh giá sân',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            // Reviews Section
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Người chơi nói gì?',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
                   ),
-                  // Dropdown Filter
-                  Container(
-                    height: 32,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: Colors.grey.shade300),
-                    ),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<int?>(
-                        value: _selectedStarFilter,
-                        hint: const Text('Tất cả', style: TextStyle(fontSize: 13)),
-                        icon: const Icon(Icons.arrow_drop_down, size: 20),
-                        style: const TextStyle(fontSize: 13, color: Colors.black87),
-                        items: [
-                          const DropdownMenuItem(value: null, child: Text('Tất cả')),
-                          const DropdownMenuItem(value: 5, child: Text('5 Sao')),
-                          const DropdownMenuItem(value: 4, child: Text('4 Sao')),
-                          const DropdownMenuItem(value: 3, child: Text('3 Sao')),
-                          const DropdownMenuItem(value: 2, child: Text('2 Sao')),
-                          const DropdownMenuItem(value: 1, child: Text('1 Sao')),
-                        ],
-                        onChanged: (val) {
-                          setState(() {
-                            _selectedStarFilter = val;
-                          });
-                        },
-                      ),
+                ),
+                Container(
+                  height: 34,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<int?>(
+                      value: _selectedStarFilter,
+                      hint: const Text('Tất cả', style: TextStyle(fontSize: 13)),
+                      icon: const Icon(Icons.keyboard_arrow_down_rounded,
+                          size: 18),
+                      style: const TextStyle(
+                          fontSize: 13, color: AppColors.textPrimary),
+                      items: const [
+                        DropdownMenuItem(value: null, child: Text('Tất cả')),
+                        DropdownMenuItem(value: 5, child: Text('5 Sao')),
+                        DropdownMenuItem(value: 4, child: Text('4 Sao')),
+                        DropdownMenuItem(value: 3, child: Text('3 Sao')),
+                        DropdownMenuItem(value: 2, child: Text('2 Sao')),
+                        DropdownMenuItem(value: 1, child: Text('1 Sao')),
+                      ],
+                      onChanged: (val) =>
+                          setState(() => _selectedStarFilter = val),
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
             const SizedBox(height: 12),
 
-            // ================= FIX REVIEW =================
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: reviewsAsync.when(
-                data: (reviews) {
-                  // Lọc reviews theo số sao
-                  final filteredReviews = _selectedStarFilter == null
-                      ? reviews
-                      : reviews.where((r) => r.ratingScore == _selectedStarFilter).toList();
+            reviewsAsync.when(
+              data: (reviews) {
+                final filteredReviews = _selectedStarFilter == null
+                    ? reviews
+                    : reviews
+                        .where((r) => r.ratingScore == _selectedStarFilter)
+                        .toList();
 
-                  if (filteredReviews.isEmpty) {
-                    return const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 20),
-                      child: Center(child: Text("Không có đánh giá nào phù hợp.", style: TextStyle(color: Colors.grey))),
-                    );
-                  }
-
-                  return ListView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    padding: EdgeInsets.zero,
-                    itemCount: filteredReviews.length,
-                    itemBuilder: (context, index) {
-                      final review = filteredReviews[index];
-                      return ReviewTile(review: review);
-                    },
+                if (filteredReviews.isEmpty) {
+                  return const CauNoiCard(
+                    child: Center(
+                      child: Text(
+                        'Chưa có đánh giá nào phù hợp.',
+                        style: TextStyle(color: AppColors.textSecondary),
+                      ),
+                    ),
                   );
-                },
-                loading: () => const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator())),
-                error: (e, _) => Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Text("Lỗi tải đánh giá: $e"),
+                }
+
+                return Column(
+                  children: filteredReviews
+                      .map((r) => Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: ReviewTile(review: r),
+                          ))
+                      .toList(),
+                );
+              },
+              loading: () => const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(16),
+                  child: CircularProgressIndicator(),
                 ),
               ),
+              error: (e, _) => Text('Lỗi tải đánh giá: $e'),
             ),
 
+            const SizedBox(height: 22),
+
+            const Text(
+              'Trận đang tuyển tại sân này',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+                color: AppColors.textPrimary,
+              ),
+            ),
             const SizedBox(height: 10),
-
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16),
-              child: Text(
-                'CÁC TRẬN GHÉP TẠI SÂN NÀY',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w900,
-                  color: Color(0xFF407F3E),
-                ),
-              ),
-            ),
 
             postsAsync.when(
               data: (allPosts) {
-                final currentUserId = FirebaseAuth.instance.currentUser?.uid ?? '';
-                // ✅ Lọc: Cùng sân + Còn chỗ + Chưa kết thúc (provider đã lọc thời gian)
+                final currentUserId =
+                    FirebaseAuth.instance.currentUser?.uid ?? '';
                 final filteredPosts = allPosts
-                    .where((p) => 
-                        p.subCourtId == widget.subCourt.subCourtId && 
+                    .where((p) =>
+                        p.subCourtId == widget.subCourt.subCourtId &&
                         p.status != 'full')
                     .take(4)
                     .toList();
 
                 if (filteredPosts.isEmpty) {
-                  return const Padding(
-                    padding: EdgeInsets.all(20),
-                    child: Center(child: Text('Chưa có trận ghép nào.')),
+                  return const CauNoiCard(
+                    child: Center(
+                      child: Text(
+                        'Chưa có trận ghép nào tại sân này.',
+                        style: TextStyle(color: AppColors.textSecondary),
+                      ),
+                    ),
                   );
                 }
 
-                return SizedBox(
-                  height: 280,
-                  child: ListView.builder(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    itemCount: filteredPosts.length,
-                    itemBuilder: (context, index) {
-                      final match = filteredPosts[index];
-                      final isMyPost = match.hostId == currentUserId || match.memberIds.contains(currentUserId);
-                      
-                      return Container(
-                        width: MediaQuery.of(context).size.width * 0.85,
-                        margin: const EdgeInsets.only(right: 12),
-                        child: MatchCard(
-                          match: match,
-                          isMyPost: isMyPost,
-                          onJoinPressed: !isMyPost 
-                              ? () => MatchJoinHandler.handleJoinMatch(context, ref, match)
-                              : null,
-                          onDetailPressed: isMyPost 
-                              ? () => _showMatchDetail(context, match)
-                              : null,
-                        ),
-                      );
-                    },
-                  ),
+                return Column(
+                  children: filteredPosts.map((match) {
+                    final isMyPost = match.hostId == currentUserId ||
+                        match.memberIds.contains(currentUserId);
+                    return MatchCard(
+                      match: match,
+                      isMyPost: isMyPost,
+                      onJoinPressed: !isMyPost
+                          ? () => MatchJoinHandler.handleJoinMatch(
+                                context,
+                                ref,
+                                match,
+                              )
+                          : null,
+                      onDetailPressed: isMyPost
+                          ? () => _showMatchDetail(context, match)
+                          : null,
+                    );
+                  }).toList(),
                 );
               },
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (err, _) => Center(child: Text('Lỗi: $err')),
+              error: (err, _) => Text('Lỗi: $err'),
             ),
-
-            const SizedBox(height: 120),
           ],
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const AiChatScreen()),
-          );
-        },
-        backgroundColor: AppColors.primary,
-        child: const Icon(Icons.smart_toy_outlined),
-      ),
-      floatingActionButtonLocation: const FixedCenterDockedFabLocation(),
-      bottomNavigationBar: MainFooter(
-        currentIndex: 0,
-        onTap: (index) {
-          if (index == 0) {
-            Navigator.pushAndRemoveUntil(
-              context,
-              MaterialPageRoute(builder: (_) => HomeScreen()),
-              (route) => false,
-            );
-          } else if (index == 1) {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => const CommunityScreen(),
+      bottomNavigationBar: Container(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          border: Border(top: BorderSide(color: AppColors.border)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Giá khung giờ tiêu chuẩn',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  Text(
+                    '${formatter.format(pricePerHour)} đ/giờ',
+                    style: const TextStyle(
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w900,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ],
               ),
-            );
-          } else if (index == 2) {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => const ActivityScreen(),
+              const SizedBox(height: 10),
+              ElevatedButton(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => BookingScreen(
+                        courtName: widget.courtName,
+                        subCourt: widget.subCourt,
+                      ),
+                    ),
+                  );
+                },
+                child: const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text('Chọn ngày & đặt sân'),
+                    SizedBox(width: 8),
+                    Icon(Icons.arrow_forward_rounded, size: 18),
+                  ],
+                ),
               ),
-            );
-          }
-        },
+            ],
+          ),
+        ),
       ),
     );
   }
+
+  Widget _infoLine(String label, String value) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Flexible(
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontSize: 13.5,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
+          ),
+        ),
+      ],
+    );
+  }
 }
-
-

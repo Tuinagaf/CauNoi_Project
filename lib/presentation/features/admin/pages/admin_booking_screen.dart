@@ -1,14 +1,15 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../data/models/sub_court_model.dart';
+import '../../../common_widgets/cau_noi_widgets.dart';
 import '../../court/providers/court_provider.dart';
+import '../../transaction/pages/viet_qr_payment_screen.dart';
 import './admin_main_screen.dart';
 
-import '../../transaction/pages/viet_qr_payment_screen.dart';
-
+/// Đặt sân tại quầy (Admin / Quản lý sân) — đồng bộ giao diện Cầu Nối
 class AdminBookingScreen extends ConsumerStatefulWidget {
   const AdminBookingScreen({super.key});
 
@@ -22,7 +23,7 @@ class _AdminBookingScreenState extends ConsumerState<AdminBookingScreen> {
   final List<int> _selectedHours = [];
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
-  String _paymentMethod = 'Tiền mặt'; // 'Tiền mặt' or 'Chuyển khoản'
+  String _paymentMethod = 'Tiền mặt';
   bool _isSaving = false;
 
   @override
@@ -41,20 +42,14 @@ class _AdminBookingScreenState extends ConsumerState<AdminBookingScreen> {
 
   List<DateTime> _getNext7Days() {
     final now = DateTime.now();
-    return List.generate(7, (i) => DateTime(now.year, now.month, now.day).add(Duration(days: i)));
+    return List.generate(
+      7,
+      (i) => DateTime(now.year, now.month, now.day).add(Duration(days: i)),
+    );
   }
 
   Future<List<int>> _getAvailableHours(String subCourtId, DateTime date) async {
     final db = FirebaseFirestore.instance;
-    final now = DateTime.now();
-    final isToday = date.year == now.year && date.month == now.month && date.day == now.day;
-
-    int startHour = 5;
-    if (isToday) {
-      startHour = now.hour; 
-      if (startHour < 5) startHour = 5;
-    }
-
     const int endHour = 22;
 
     final bookingsSnapshot = await db
@@ -66,7 +61,7 @@ class _AdminBookingScreenState extends ConsumerState<AdminBookingScreen> {
     final bookedHours = <int>{};
     for (final doc in bookingsSnapshot.docs) {
       final status = doc['status'] as String?;
-      if (status == 'cancelled') continue; 
+      if (status == 'cancelled') continue;
 
       final startStr = doc['start_time'] as String?;
       final endStr = doc['end_time'] as String?;
@@ -100,22 +95,27 @@ class _AdminBookingScreenState extends ConsumerState<AdminBookingScreen> {
 
   Future<void> _handleConfirm() async {
     if (_selectedSubCourt == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Vui lòng chọn sân')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Vui lòng chọn sân')));
       return;
     }
     if (_selectedHours.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Vui lòng chọn giờ')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Vui lòng chọn giờ')));
       return;
     }
     if (_nameController.text.isEmpty || _phoneController.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Vui lòng nhập thông tin khách')));
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Vui lòng nhập thông tin khách')));
       return;
     }
 
     _selectedHours.sort();
     for (int i = 0; i < _selectedHours.length - 1; i++) {
-      if (_selectedHours[i+1] != _selectedHours[i] + 1) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Vui lòng chọn các khung giờ liên tiếp')));
+      if (_selectedHours[i + 1] != _selectedHours[i] + 1) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Vui lòng chọn các khung giờ liên tiếp')),
+        );
         return;
       }
     }
@@ -128,13 +128,13 @@ class _AdminBookingScreenState extends ConsumerState<AdminBookingScreen> {
       setState(() => _isSaving = true);
       await _saveBooking();
       if (mounted) {
-        // Chuyển sang tab Đặt lịch (Index 3)
         ref.read(adminMenuIndexProvider.notifier).state = 3;
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đặt sân tiền mặt thành công!')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Đặt sân tiền mặt thành công!')),
+        );
         setState(() => _isSaving = false);
       }
     } else {
-      // Chuyển khoản
       Navigator.push(
         context,
         MaterialPageRoute(
@@ -151,7 +151,6 @@ class _AdminBookingScreenState extends ConsumerState<AdminBookingScreen> {
             onPaymentConfirmed: () async {
               await _saveBooking();
               if (mounted) {
-                // Chuyển sang tab Dashboard (Index 0)
                 ref.read(adminMenuIndexProvider.notifier).state = 0;
               }
             },
@@ -163,96 +162,90 @@ class _AdminBookingScreenState extends ConsumerState<AdminBookingScreen> {
   }
 
   Future<void> _saveBooking() async {
-    try {
-      final db = FirebaseFirestore.instance;
-      
-      // 1. Generate Booking ID
-      final snapshot = await db.collection('bookings').get();
-      int maxNum = 0;
-      for (final doc in snapshot.docs) {
-        if (doc.id.startsWith('BK_')) {
-          final num = int.tryParse(doc.id.replaceFirst('BK_', '')) ?? 0;
-          if (num > maxNum) maxNum = num;
-        }
+    final db = FirebaseFirestore.instance;
+
+    final snapshot = await db.collection('bookings').get();
+    int maxNum = 0;
+    for (final doc in snapshot.docs) {
+      if (doc.id.startsWith('BK_')) {
+        final num = int.tryParse(doc.id.replaceFirst('BK_', '')) ?? 0;
+        if (num > maxNum) maxNum = num;
       }
-      final bookingId = 'BK_${(maxNum + 1).toString().padLeft(3, '0')}';
+    }
+    final bookingId = 'BK_${(maxNum + 1).toString().padLeft(3, '0')}';
 
-      _selectedHours.sort();
-      final startTime = '${_selectedHours.first.toString().padLeft(2, '0')}:00';
-      final endTime = '${(_selectedHours.last + 1).toString().padLeft(2, '0')}:00';
-      final totalPrice = _calculatePrice(_selectedHours);
+    _selectedHours.sort();
+    final startTime = '${_selectedHours.first.toString().padLeft(2, '0')}:00';
+    final endTime = '${(_selectedHours.last + 1).toString().padLeft(2, '0')}:00';
+    final totalPrice = _calculatePrice(_selectedHours);
 
-      // 2. Create Booking
-      await db.collection('bookings').doc(bookingId).set({
-        'player_id': 'ADMIN_BOOKING',
-        'sub_court_id': _selectedSubCourt!.subCourtId,
-        'booking_date': Timestamp.fromDate(_selectedDate),
-        'start_time': startTime,
-        'end_time': endTime,
-        'status': 'confirmed',
-        'total_price': totalPrice.toInt(),
-        'payment_method': _paymentMethod == 'Tiền mặt' ? 'Tiền mặt' : 'Chuyển khoản ngân hàng (Admin)',
-        'check_in_status': false,
-        'created_at': Timestamp.now(),
-        'customer_name': _nameController.text.trim(),
-        'customer_phone': _phoneController.text.trim(),
+    await db.collection('bookings').doc(bookingId).set({
+      'player_id': 'ADMIN_BOOKING',
+      'sub_court_id': _selectedSubCourt!.subCourtId,
+      'booking_date': Timestamp.fromDate(_selectedDate),
+      'start_time': startTime,
+      'end_time': endTime,
+      'status': 'confirmed',
+      'total_price': totalPrice.toInt(),
+      'payment_method': _paymentMethod == 'Tiền mặt'
+          ? 'Tiền mặt'
+          : 'Chuyển khoản ngân hàng (Admin)',
+      'check_in_status': false,
+      'created_at': Timestamp.now(),
+      'customer_name': _nameController.text.trim(),
+      'customer_phone': _phoneController.text.trim(),
+    });
+
+    final txSnapshot = await db.collection('transactions').get();
+    int maxTx = 0;
+    for (final doc in txSnapshot.docs) {
+      if (doc.id.startsWith('TX_')) {
+        final num = int.tryParse(doc.id.replaceFirst('TX_', '')) ?? 0;
+        if (num > maxTx) maxTx = num;
+      }
+    }
+    final txId = 'TX_${(maxTx + 1).toString().padLeft(3, '0')}';
+
+    await db.collection('transactions').doc(txId).set({
+      'user_id': 'ADMIN_BOOKING',
+      'booking_id': bookingId,
+      'amount': totalPrice.toInt(),
+      'type': 'payment',
+      'payment_type': 'full_payment',
+      'status': 'confirmed',
+      'payment_method':
+          _paymentMethod == 'Tiền mặt' ? 'cash' : 'bank_transfer',
+      'transfer_content': 'ADMIN_${_nameController.text.trim()}_$bookingId',
+      'created_at': Timestamp.now(),
+    });
+
+    final mpSnapshot = await db.collection('match_posts').get();
+    int maxMP = 0;
+    for (final doc in mpSnapshot.docs) {
+      if (doc.id.startsWith('MP_')) {
+        final num = int.tryParse(doc.id.replaceFirst('MP_', '')) ?? 0;
+        if (num > maxMP) maxMP = num;
+      }
+    }
+    final matchPostId = 'MP_${(maxMP + 1).toString().padLeft(3, '0')}';
+
+    await db.collection('match_posts').doc(matchPostId).set({
+      'host_id': 'ADMIN_BOOKING',
+      'booking_id': bookingId,
+      'title': 'Sân đã đặt (Admin)',
+      'description': 'Khách: ${_nameController.text.trim()}',
+      'slots_needed': 0,
+      'status': 'full',
+      'skill_level': 'Tất cả',
+      'created_at': Timestamp.now(),
+    });
+
+    if (mounted) {
+      setState(() {
+        _selectedHours.clear();
+        _nameController.clear();
+        _phoneController.clear();
       });
-
-      // 3. Create confirmed transaction record (for dashboard revenue)
-      final txSnapshot = await db.collection('transactions').get();
-      int maxTx = 0;
-      for (final doc in txSnapshot.docs) {
-        if (doc.id.startsWith('TX_')) {
-          final num = int.tryParse(doc.id.replaceFirst('TX_', '')) ?? 0;
-          if (num > maxTx) maxTx = num;
-        }
-      }
-      final txId = 'TX_${(maxTx + 1).toString().padLeft(3, '0')}';
-      
-      await db.collection('transactions').doc(txId).set({
-        'user_id': 'ADMIN_BOOKING',
-        'booking_id': bookingId,
-        'amount': totalPrice.toInt(),
-        'type': 'payment',
-        'payment_type': 'full_payment',
-        'status': 'confirmed', // Confirmed immediately for admin
-        'payment_method': _paymentMethod == 'Tiền mặt' ? 'cash' : 'bank_transfer',
-        'transfer_content': 'ADMIN_${_nameController.text.trim()}_$bookingId',
-        'created_at': Timestamp.now(),
-      });
-
-      // 4. Create Match Post (Full)
-      final mpSnapshot = await db.collection('match_posts').get();
-      int maxMP = 0;
-      for (final doc in mpSnapshot.docs) {
-        if (doc.id.startsWith('MP_')) {
-          final num = int.tryParse(doc.id.replaceFirst('MP_', '')) ?? 0;
-          if (num > maxMP) maxMP = num;
-        }
-      }
-      final matchPostId = 'MP_${(maxMP + 1).toString().padLeft(3, '0')}';
-
-      await db.collection('match_posts').doc(matchPostId).set({
-        'host_id': 'ADMIN_BOOKING',
-        'booking_id': bookingId,
-        'title': 'Sân đã đặt (Admin)',
-        'description': 'Khách: ${_nameController.text.trim()}',
-        'slots_needed': 0,
-        'status': 'full',
-        'skill_level': 'Tất cả',
-        'created_at': Timestamp.now(),
-      });
-
-      if (mounted) {
-        setState(() {
-          _selectedHours.clear();
-          _nameController.clear();
-          _phoneController.clear();
-        });
-      }
-    } catch (e) {
-      print('❌ Lỗi lưu booking admin: $e');
-      rethrow;
     }
   }
 
@@ -261,254 +254,371 @@ class _AdminBookingScreenState extends ConsumerState<AdminBookingScreen> {
     final subCourtsAsync = ref.watch(homeSubCourtsProvider);
     final next7Days = _getNext7Days();
     final totalPrice = _calculatePrice(_selectedHours);
+    final formatter = NumberFormat('#,###', 'vi_VN');
+    final weekdays = const ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFF5F5F0),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // 1. Select Date
-            const Text('1. Chọn ngày', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.grey.shade300),
-              ),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<DateTime>(
-                  isExpanded: true,
-                  value: _selectedDate,
-                  items: next7Days.map((d) {
-                    final label = DateFormat('dd/MM/yyyy').format(d);
-                    final isToday = d.year == DateTime.now().year && d.month == DateTime.now().month && d.day == DateTime.now().day;
-                    return DropdownMenuItem(
-                      value: d,
-                      child: Text(isToday ? 'Hôm nay ($label)' : label),
-                    );
-                  }).toList(),
-                  onChanged: (val) {
-                    if (val != null) setState(() {
-                      _selectedDate = val;
-                      _selectedHours.clear();
-                    });
-                  },
-                ),
-              ),
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 36),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Đặt sân nhanh tại quầy',
+            style: TextStyle(
+              fontSize: 23,
+              fontWeight: FontWeight.w900,
+              color: AppColors.textPrimary,
             ),
-            const SizedBox(height: 20),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Tạo lịch giữ sân trực tiếp cho khách vãng lai hoặc đặt qua điện thoại.',
+            style: TextStyle(fontSize: 13.5, color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 18),
 
-            // 2. Select Sub-court
-            const Text('2. Chọn sân', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-            const SizedBox(height: 10),
-            subCourtsAsync.when(
-              data: (list) {
-                if (_selectedSubCourt == null && list.isNotEmpty) {
-                  // Don't auto-set here during build, do it once or handle null
-                }
-                return Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.grey.shade300),
-                  ),
-                  child: DropdownButtonHideUnderline(
-                    child: DropdownButton<SubCourtModel>(
-                      isExpanded: true,
-                      value: _selectedSubCourt,
-                      hint: const Text('Chọn sân'),
-                      items: list.map((sc) => DropdownMenuItem(
-                        value: sc,
-                        child: Text(sc.subCourtName),
-                      )).toList(),
-                      onChanged: (val) {
-                        setState(() {
-                          _selectedSubCourt = val;
-                          _selectedHours.clear();
-                        });
-                      },
+          // 1. Chọn ngày (strip 7 ngày giống player)
+          const Text(
+            '1. Chọn ngày',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 74,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: next7Days.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              itemBuilder: (context, idx) {
+                final d = next7Days[idx];
+                final isSelected = d.year == _selectedDate.year &&
+                    d.month == _selectedDate.month &&
+                    d.day == _selectedDate.day;
+                return GestureDetector(
+                  onTap: () => setState(() {
+                    _selectedDate = d;
+                    _selectedHours.clear();
+                  }),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    width: 54,
+                    decoration: BoxDecoration(
+                      color: isSelected ? AppColors.primary : Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: isSelected ? AppColors.primary : AppColors.border,
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          weekdays[d.weekday - 1],
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: isSelected
+                                ? Colors.white70
+                                : AppColors.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${d.day}',
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: isSelected
+                                ? AppColors.accentLime
+                                : AppColors.textPrimary,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 );
               },
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Text('Lỗi tải sân: $e'),
             ),
-            const SizedBox(height: 20),
+          ),
+          const SizedBox(height: 20),
 
-            // 3. Time Slots
-            if (_selectedSubCourt != null) ...[
-              const Text('3. Chọn giờ (Lọc giờ trống)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-              const SizedBox(height: 10),
-              FutureBuilder<List<int>>(
-                future: _getAvailableHours(_selectedSubCourt!.subCourtId, _selectedDate),
+          // 2. Chọn sân
+          const Text(
+            '2. Chọn sân',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+          ),
+          const SizedBox(height: 10),
+          subCourtsAsync.when(
+            data: (list) => Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: list.map((sc) {
+                final selected = _selectedSubCourt?.subCourtId == sc.subCourtId;
+                return GestureDetector(
+                  onTap: () => setState(() {
+                    _selectedSubCourt = sc;
+                    _selectedHours.clear();
+                  }),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: selected ? AppColors.primary : Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: selected ? AppColors.primary : AppColors.border,
+                      ),
+                    ),
+                    child: Text(
+                      sc.subCourtName,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                        color: selected ? Colors.white : AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (e, _) => Text('Lỗi tải sân: $e'),
+          ),
+          const SizedBox(height: 20),
+
+          // 3. Chọn giờ trống
+          if (_selectedSubCourt != null) ...[
+            const Text(
+              '3. Chọn khung giờ trống',
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+            ),
+            const SizedBox(height: 10),
+            CauNoiCard(
+              child: FutureBuilder<List<int>>(
+                future: _getAvailableHours(
+                  _selectedSubCourt!.subCourtId,
+                  _selectedDate,
+                ),
                 builder: (context, snapshot) {
                   if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(child: CircularProgressIndicator());
+                    return const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(12),
+                        child: CircularProgressIndicator(),
+                      ),
+                    );
                   }
                   final available = snapshot.data ?? [];
                   if (available.isEmpty) {
-                    return const Center(child: Text('Hết giờ trống cho sân này', style: TextStyle(color: Colors.red)));
+                    return const Center(
+                      child: Text(
+                        'Hết giờ trống cho sân này',
+                        style: TextStyle(color: AppColors.error),
+                      ),
+                    );
                   }
                   return Wrap(
                     spacing: 8,
                     runSpacing: 8,
                     children: List.generate(18, (index) {
-                      final hour = index + 5; // 5:00 to 22:00
+                      final hour = index + 5;
                       final isAvailable = available.contains(hour);
                       final isSelected = _selectedHours.contains(hour);
 
-                      return FilterChip(
-                        label: Text('${hour.toString().padLeft(2, '0')}:00'),
-                        selected: isSelected,
-                        onSelected: isAvailable ? (val) {
-                          setState(() {
-                            if (val) {
-                              _selectedHours.add(hour);
-                            } else {
-                              _selectedHours.remove(hour);
-                            }
-                          });
-                        } : null,
-                        selectedColor: const Color(0xFFD9DF92),
-                        checkmarkColor: const Color(0xFF4A6136),
-                        labelStyle: TextStyle(
-                          color: isSelected ? const Color(0xFF4A6136) : (isAvailable ? Colors.black87 : Colors.grey),
-                          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                      return GestureDetector(
+                        onTap: isAvailable
+                            ? () => setState(() {
+                                  if (isSelected) {
+                                    _selectedHours.remove(hour);
+                                  } else {
+                                    _selectedHours.add(hour);
+                                  }
+                                })
+                            : null,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 9,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? AppColors.primary
+                                : (isAvailable
+                                    ? AppColors.background
+                                    : AppColors.surfaceMuted),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: isSelected
+                                  ? AppColors.primary
+                                  : AppColors.border,
+                            ),
+                          ),
+                          child: Text(
+                            '${hour.toString().padLeft(2, '0')}:00',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: isSelected
+                                  ? FontWeight.w800
+                                  : FontWeight.w600,
+                              color: isSelected
+                                  ? AppColors.accentLime
+                                  : (isAvailable
+                                      ? AppColors.textPrimary
+                                      : AppColors.textSecondary
+                                          .withValues(alpha: 0.45)),
+                            ),
+                          ),
                         ),
-                        backgroundColor: Colors.white,
-                        disabledColor: Colors.grey[200],
                       );
                     }),
                   );
                 },
               ),
-              const SizedBox(height: 20),
-            ],
-
-            // 4. Customer Info
-            const Text('4. Thông tin khách hàng', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _nameController,
-              decoration: InputDecoration(
-                hintText: 'Tên khách hàng',
-                filled: true,
-                fillColor: Colors.white,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-                prefixIcon: const Icon(Icons.person),
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _phoneController,
-              keyboardType: TextInputType.phone,
-              decoration: InputDecoration(
-                hintText: 'Số điện thoại',
-                filled: true,
-                fillColor: Colors.white,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-                prefixIcon: const Icon(Icons.phone),
-              ),
             ),
             const SizedBox(height: 20),
+          ],
 
-            // 5. Payment Method
-            const Text('5. Hình thức thanh toán', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-            const SizedBox(height: 10),
-            Row(
+          // 4. Thông tin khách hàng
+          const Text(
+            '4. Thông tin khách hàng',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _nameController,
+            decoration: const InputDecoration(
+              hintText: 'Tên khách hàng',
+              prefixIcon: Icon(Icons.person_outline_rounded),
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _phoneController,
+            keyboardType: TextInputType.phone,
+            decoration: const InputDecoration(
+              hintText: 'Số điện thoại',
+              prefixIcon: Icon(Icons.phone_outlined),
+            ),
+          ),
+          const SizedBox(height: 20),
+
+          // 5. Hình thức thanh toán
+          const Text(
+            '5. Hình thức thanh toán',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _payOption('Tiền mặt', Icons.payments_outlined),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _payOption('Chuyển khoản', Icons.qr_code_2_rounded),
+              ),
+            ],
+          ),
+          const SizedBox(height: 22),
+
+          // 6. Summary Card (Dark Green Cầu Nối)
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: AppColors.primaryDark,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Column(
               children: [
-                Expanded(
-                  child: InkWell(
-                    onTap: () => setState(() => _paymentMethod = 'Tiền mặt'),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      decoration: BoxDecoration(
-                        color: _paymentMethod == 'Tiền mặt' ? const Color(0xFF4A6136).withOpacity(0.1) : Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: _paymentMethod == 'Tiền mặt' ? const Color(0xFF4A6136) : Colors.grey.shade300),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.money, color: _paymentMethod == 'Tiền mặt' ? const Color(0xFF4A6136) : Colors.grey),
-                          const SizedBox(width: 8),
-                          Text('Tiền mặt', style: TextStyle(color: _paymentMethod == 'Tiền mặt' ? const Color(0xFF4A6136) : Colors.black87, fontWeight: FontWeight.bold)),
-                        ],
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Tổng thanh toán (${_selectedHours.length} giờ)',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.78),
+                        fontSize: 13.5,
                       ),
                     ),
-                  ),
+                    Text(
+                      '${formatter.format(totalPrice.toInt())} đ',
+                      style: const TextStyle(
+                        color: AppColors.accentLime,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 20,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: InkWell(
-                    onTap: () => setState(() => _paymentMethod = 'Chuyển khoản'),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      decoration: BoxDecoration(
-                        color: _paymentMethod == 'Chuyển khoản' ? const Color(0xFF4A6136).withOpacity(0.1) : Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: _paymentMethod == 'Chuyển khoản' ? const Color(0xFF4A6136) : Colors.grey.shade300),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.qr_code, color: _paymentMethod == 'Chuyển khoản' ? const Color(0xFF4A6136) : Colors.grey),
-                          const SizedBox(width: 8),
-                          Text('Chuyển khoản', style: TextStyle(color: _paymentMethod == 'Chuyển khoản' ? const Color(0xFF4A6136) : Colors.black87, fontWeight: FontWeight.bold)),
-                        ],
-                      ),
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: ElevatedButton(
+                    onPressed: _isSaving ? null : _handleConfirm,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.accentLime,
+                      foregroundColor: AppColors.primaryDark,
                     ),
+                    child: _isSaving
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AppColors.primaryDark,
+                            ),
+                          )
+                        : const Text(
+                            'Xác nhận đặt sân',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w900,
+                              fontSize: 15,
+                            ),
+                          ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 30),
+          ),
+        ],
+      ),
+    );
+  }
 
-            // 6. Summary & Confirm
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: const Color(0xFF4A6136),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Column(
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('Tổng thanh toán:', style: TextStyle(color: Colors.white70)),
-                      Text(
-                        '${NumberFormat.currency(locale: 'vi_VN', symbol: 'đ').format(totalPrice)}',
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: _isSaving ? null : _handleConfirm,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFD9DF92),
-                        foregroundColor: const Color(0xFF4A6136),
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                      child: _isSaving 
-                        ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Text('XÁC NHẬN ĐẶT SÂN', style: TextStyle(fontWeight: FontWeight.bold)),
-                    ),
-                  ),
-                ],
+  Widget _payOption(String label, IconData icon) {
+    final selected = _paymentMethod == label;
+    return GestureDetector(
+      onTap: () => setState(() => _paymentMethod = label),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 13),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.primarySoft : Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected ? AppColors.primary : AppColors.border,
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 18,
+              color: selected ? AppColors.primary : AppColors.textSecondary,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: TextStyle(
+                color: selected ? AppColors.primary : AppColors.textPrimary,
+                fontWeight: FontWeight.w700,
+                fontSize: 13.5,
               ),
             ),
-            const SizedBox(height: 100),
           ],
         ),
       ),

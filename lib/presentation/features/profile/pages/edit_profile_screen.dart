@@ -1,10 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../data/repositories/user_repository.dart';
+import '../../../common_widgets/cau_noi_widgets.dart';
 
 class EditProfileScreen extends StatefulWidget {
   final Map<String, dynamic> userData;
@@ -42,6 +44,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Future<void> _pickImage() async {
+    if (kIsWeb) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Tải ảnh đại diện được hỗ trợ trên thiết bị di động.')),
+      );
+      return;
+    }
     final picker = ImagePicker();
     final pickedFile = await picker.pickImage(
       source: ImageSource.gallery,
@@ -50,9 +58,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     );
 
     if (pickedFile != null) {
-      setState(() {
-        _imageFile = File(pickedFile.path);
-      });
+      setState(() => _imageFile = File(pickedFile.path));
     }
   }
 
@@ -79,7 +85,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Cập nhật thông tin thành công!'), backgroundColor: AppColors.primary),
+          const SnackBar(
+            content: Text('Cập nhật thông tin thành công!'),
+            backgroundColor: AppColors.primary,
+          ),
         );
         Navigator.pop(context);
       }
@@ -97,45 +106,106 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFE5E5CA),
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text('Chỉnh sửa thông tin', style: TextStyle(color: Colors.black87)),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
+        title: const Text('Chỉnh sửa thông tin'),
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.black87),
+          icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () => Navigator.pop(context),
         ),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
         child: Form(
           key: _formKey,
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildAvatarPicker(),
-              const SizedBox(height: 30),
-              _buildTextField(_nameController, 'Họ và tên', Icons.person_outline, Validators.validateFullName),
-              const SizedBox(height: 16),
-              _buildTextField(_phoneController, 'Số điện thoại', Icons.phone_android_outlined, Validators.validatePhone, isPhone: true),
-              const SizedBox(height: 16),
-              _buildTextField(_emailController, 'Email', Icons.email_outlined, Validators.validateEmail),
-              const SizedBox(height: 16),
-              _buildSkillDropdown(),
-              const SizedBox(height: 40),
-              SizedBox(
-                width: double.infinity,
-                height: 55,
-                child: ElevatedButton(
-                  onPressed: _isLoading ? null : _onSave,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF4A6136),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+              Center(
+                child: GestureDetector(
+                  onTap: _pickImage,
+                  child: Stack(
+                    alignment: Alignment.bottomRight,
+                    children: [
+                      CauNoiAvatar(
+                        name: _nameController.text.isEmpty
+                            ? 'CN'
+                            : _nameController.text,
+                        avatarBase64: widget.userData['avatar_base64']?.toString(),
+                        radius: 44,
+                      ),
+                      Container(
+                        padding: const EdgeInsets.all(7),
+                        decoration: const BoxDecoration(
+                          color: AppColors.primary,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.edit_rounded,
+                          color: AppColors.accentLime,
+                          size: 16,
+                        ),
+                      ),
+                    ],
                   ),
-                  child: _isLoading 
-                    ? const CircularProgressIndicator(color: Colors.white)
-                    : const Text('Xác nhận', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
                 ),
+              ),
+              const SizedBox(height: 24),
+              _buildTextField(
+                _nameController,
+                'Họ và tên',
+                Icons.person_outline_rounded,
+                Validators.validateFullName,
+              ),
+              const SizedBox(height: 14),
+              _buildTextField(
+                _phoneController,
+                'Số điện thoại',
+                Icons.phone_outlined,
+                Validators.validatePhone,
+                isPhone: true,
+              ),
+              const SizedBox(height: 14),
+              _buildTextField(
+                _emailController,
+                'Email',
+                Icons.email_outlined,
+                Validators.validateEmail,
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Trình độ chơi',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                initialValue: _selectedSkill,
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.bar_chart_rounded,
+                      color: AppColors.primary),
+                ),
+                items: ['Mới bắt đầu', 'Chơi ổn', 'Chơi tốt']
+                    .map((e) => DropdownMenuItem(value: e, child: Text(e)))
+                    .toList(),
+                onChanged: (v) => setState(() => _selectedSkill = v!),
+              ),
+              const SizedBox(height: 28),
+              ElevatedButton(
+                onPressed: _isLoading ? null : _onSave,
+                child: _isLoading
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                          strokeWidth: 2,
+                        ),
+                      )
+                    : const Text('Lưu thay đổi'),
               ),
             ],
           ),
@@ -144,100 +214,32 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     );
   }
 
-  Widget _buildAvatarPicker() {
-    return GestureDetector(
-      onTap: _pickImage,
-      child: Stack(
-        alignment: Alignment.bottomRight,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: const Color(0xFF4A6136), width: 2),
-            ),
-            child: CircleAvatar(
-              radius: 60,
-              backgroundColor: Colors.grey.shade300,
-              backgroundImage: _imageFile != null 
-                ? FileImage(_imageFile!) 
-                : (widget.userData['avatar_base64'] != null && widget.userData['avatar_base64'].isNotEmpty 
-                    ? MemoryImage(base64Decode(widget.userData['avatar_base64'])) as ImageProvider
-                    : null),
-              child: (_imageFile == null && (widget.userData['avatar_base64'] == null || widget.userData['avatar_base64'].isEmpty))
-                ? const Icon(Icons.camera_alt_outlined, size: 40, color: Colors.white)
-                : null,
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: const BoxDecoration(color: Color(0xFF4A6136), shape: BoxShape.circle),
-            child: const Icon(Icons.edit, color: Colors.white, size: 20),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTextField(TextEditingController controller, String label, IconData icon, String? Function(String?)? validator, {bool isPhone = false}) {
+  Widget _buildTextField(
+    TextEditingController controller,
+    String label,
+    IconData icon,
+    String? Function(String?)? validator, {
+    bool isPhone = false,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 8, bottom: 8),
-          child: Text(
-            label,
-            style: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-              color: Colors.black87,
-            ),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
           ),
         ),
+        const SizedBox(height: 8),
         TextFormField(
           controller: controller,
           keyboardType: isPhone ? TextInputType.phone : TextInputType.text,
           validator: validator,
           decoration: InputDecoration(
-            prefixIcon: Icon(icon, color: const Color(0xFF4A6136)),
-            filled: true,
-            fillColor: Colors.white,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: BorderSide.none),
+            prefixIcon: Icon(icon, color: AppColors.primary),
           ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSkillDropdown() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Padding(
-          padding: EdgeInsets.only(left: 8, bottom: 8),
-          child: Text(
-            'Trình độ chơi',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-              color: Colors.black87,
-            ),
-          ),
-        ),
-        DropdownButtonFormField<String>(
-          value: _selectedSkill,
-          decoration: InputDecoration(
-            prefixIcon: const Icon(Icons.bar_chart, color: Color(0xFF4A6136)),
-            filled: true,
-            fillColor: Colors.white,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: BorderSide.none),
-          ),
-          items: ['Mới bắt đầu', 'Chơi ổn', 'Chơi tốt']
-              .map((e) => DropdownMenuItem(value: e, child: Text(e)))
-              .toList(),
-          onChanged: (v) => setState(() => _selectedSkill = v!),
         ),
       ],
     );

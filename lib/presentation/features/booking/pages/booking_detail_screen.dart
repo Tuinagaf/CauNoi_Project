@@ -1,18 +1,19 @@
-import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:intl/intl.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../data/models/sub_court_model.dart';
+import '../../../common_widgets/cau_noi_widgets.dart';
 import '../../auth/providers/user_provider.dart';
 import '../../community/providers/community_provider.dart';
 import '../../transaction/pages/viet_qr_payment_screen.dart';
 import '../../transaction/providers/transaction_provider.dart';
-import '../widgets/booking_info_box.dart';
 import '../widgets/booking_user_info_box.dart';
 import '../widgets/find_teammates_dialog.dart';
 
+/// Màn hình 07 · Xác nhận & chọn hình thức thanh toán (Cầu Nối - Bước 2/3)
 class BookingDetailScreen extends ConsumerStatefulWidget {
   final String courtName;
   final SubCourtModel subCourt;
@@ -30,39 +31,34 @@ class BookingDetailScreen extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<BookingDetailScreen> createState() => _BookingDetailScreenState();
+  ConsumerState<BookingDetailScreen> createState() =>
+      _BookingDetailScreenState();
 }
 
 class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
-  bool _isLoading = false;
+  final bool _isLoading = false;
+  int _selectedMode = 0; // 0: Đặt cọc 30% + tìm đồng đội, 1: Thanh toán đủ đánh riêng
 
   String _formatTime(TimeOfDay time) =>
       '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
 
   double _calculatePrice() {
-    final startHour = widget.startTime.hour;
-    final startMin = widget.startTime.minute;
-    final endHour = widget.endTime.hour;
-    final endMin = widget.endTime.minute;
+    final startDT = DateTime(2026, 1, 1, widget.startTime.hour, widget.startTime.minute);
+    final endDT = DateTime(2026, 1, 1, widget.endTime.hour, widget.endTime.minute);
 
     double totalPrice = 0;
-
-    // Tính tiền theo từng block 30 phút hoặc 1 tiếng bằng cách quét qua từng phút (hoặc đơn giản hơn là từng block)
-    // Để chính xác nhất, ta tính tổng số phút và kiểm tra giá tại từng thời điểm
-    DateTime startDT = DateTime(2026, 1, 1, startHour, startMin);
-    DateTime endDT = DateTime(2026, 1, 1, endHour, endMin);
-    
     DateTime temp = startDT;
-    const stepMinutes = 15; // Tính theo bước 15 phút để đảm bảo độ chính xác
-    
+    const stepMinutes = 15;
+
     while (temp.isBefore(endDT)) {
       final hour = temp.hour;
       final isGolden = (hour >= 5 && hour < 7) || (hour >= 20 && hour < 22);
       final pricePerMinute = (isGolden ? 40000 : 150000) / 60;
-      
-      int remainingMinutes = endDT.difference(temp).inMinutes;
-      int currentStep = remainingMinutes < stepMinutes ? remainingMinutes : stepMinutes;
-      
+
+      final remainingMinutes = endDT.difference(temp).inMinutes;
+      final currentStep =
+          remainingMinutes < stepMinutes ? remainingMinutes : stepMinutes;
+
       totalPrice += currentStep * pricePerMinute;
       temp = temp.add(Duration(minutes: currentStep));
     }
@@ -71,62 +67,36 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
   }
 
   Future<String> _generateMatchPostId() async {
-    final db = FirebaseFirestore.instance;
-
-    try {
-      final snapshot = await db.collection('match_posts').get();
-
-      int maxNum = 0;
-      for (final doc in snapshot.docs) {
-        if (doc.id.startsWith('MP_')) {
-          final numStr = doc.id.replaceFirst('MP_', '');
-          final num = int.tryParse(numStr) ?? 0;
-          if (num > maxNum) maxNum = num;
-        }
+    final snapshot =
+        await FirebaseFirestore.instance.collection('match_posts').get();
+    int maxNum = 0;
+    for (final doc in snapshot.docs) {
+      if (doc.id.startsWith('MP_')) {
+        final num = int.tryParse(doc.id.replaceFirst('MP_', '')) ?? 0;
+        if (num > maxNum) maxNum = num;
       }
-
-      final nextNum = maxNum + 1;
-      final matchPostId = 'MP_${nextNum.toString().padLeft(3, '0')}';
-      print('✅ Generated match post ID: $matchPostId');
-      return matchPostId;
-    } catch (e) {
-      print('❌ Error generating ID: $e');
-      rethrow;
     }
+    return 'MP_${(maxNum + 1).toString().padLeft(3, '0')}';
   }
 
   Future<String> _generateBookingId() async {
-    final db = FirebaseFirestore.instance;
-
-    try {
-      final snapshot = await db.collection('bookings').get();
-
-      int maxNum = 0;
-      for (final doc in snapshot.docs) {
-        if (doc.id.startsWith('BK_')) {
-          final numStr = doc.id.replaceFirst('BK_', '');
-          final num = int.tryParse(numStr) ?? 0;
-          if (num > maxNum) maxNum = num;
-        }
+    final snapshot =
+        await FirebaseFirestore.instance.collection('bookings').get();
+    int maxNum = 0;
+    for (final doc in snapshot.docs) {
+      if (doc.id.startsWith('BK_')) {
+        final num = int.tryParse(doc.id.replaceFirst('BK_', '')) ?? 0;
+        if (num > maxNum) maxNum = num;
       }
-
-      final nextNum = maxNum + 1;
-      final bookingId = 'BK_${nextNum.toString().padLeft(3, '0')}';
-      print('✅ Generated booking ID: $bookingId');
-      return bookingId;
-    } catch (e) {
-      print('❌ Error generating ID: $e');
-      rethrow;
     }
+    return 'BK_${(maxNum + 1).toString().padLeft(3, '0')}';
   }
 
-  // ── Lấy tên người dùng từ provider ──────────────────────────────────────────
   String _getUserFullName() {
     final userData = ref.read(userDataProvider).value;
     return userData?['full_name'] ?? 'Người dùng';
   }
 
-  // ── Flow 1: Đánh riêng / Nhóm riêng → Thanh toán 100% ───────────────────────
   void _bookAlone() {
     final fullName = _getUserFullName();
     final totalPrice = _calculatePrice();
@@ -158,7 +128,6 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
     final bookingId = await _generateBookingId();
     final totalPrice = _calculatePrice();
 
-    // 1. Tạo booking với status pending_confirmation
     await db.collection('bookings').doc(bookingId).set({
       'player_id': currentUser.uid,
       'sub_court_id': widget.subCourt.subCourtId,
@@ -172,7 +141,6 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
       'created_at': Timestamp.now(),
     });
 
-    // 2. Tạo match_post ảo
     final matchPostId = await _generateMatchPostId();
     await db.collection('match_posts').doc(matchPostId).set({
       'host_id': currentUser.uid,
@@ -185,7 +153,6 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
       'created_at': Timestamp.now(),
     });
 
-    // 3. Tạo transaction record
     final transferContent = buildTransferContent(
       fullName: _getUserFullName(),
       paymentType: 'full_payment',
@@ -202,15 +169,12 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
       transferContent: transferContent,
     );
 
-    print('✅ Booking alone created: $bookingId');
-
     if (mounted) {
       ref.invalidate(communityPostsProvider);
       ref.invalidate(myPostsProvider);
     }
   }
 
-  // ── Flow 2: Tìm thêm người → Cọc 30% ────────────────────────────────────────
   void _findTeammates() {
     showDialog(
       context: context,
@@ -253,7 +217,6 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
     final totalPrice = _calculatePrice();
     final depositAmount = totalPrice * 0.3;
 
-    // 1. Tạo booking với status pending_confirmation
     final bookingId = await _generateBookingId();
     await db.collection('bookings').doc(bookingId).set({
       'player_id': currentUser.uid,
@@ -270,8 +233,6 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
       'created_at': Timestamp.now(),
     });
 
-    // 2. Tạo match_post với status 'pending_payment' → ẩn khỏi community feed
-    // Admin xác nhận thanh toán → đổi thành 'open' để hiện lên
     final matchPostId = await _generateMatchPostId();
     await db.collection('match_posts').doc(matchPostId).set({
       'host_id': currentUser.uid,
@@ -284,7 +245,6 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
       'created_at': Timestamp.now(),
     });
 
-    // 3. Tạo transaction record
     final transferContent = buildTransferContent(
       fullName: _getUserFullName(),
       paymentType: 'deposit',
@@ -301,8 +261,6 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
       transferContent: transferContent,
     );
 
-    print('✅ Match post + deposit booking created: $bookingId, $matchPostId');
-
     if (mounted) {
       ref.invalidate(communityPostsProvider);
       ref.invalidate(myPostsProvider);
@@ -312,140 +270,198 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final totalPrice = _calculatePrice();
+    final depositPrice = totalPrice * 0.3;
     final formatter = NumberFormat('#,###', 'vi_VN');
+    final payNow = _selectedMode == 0 ? depositPrice : totalPrice;
 
     return Scaffold(
-      backgroundColor: Colors.grey[50],
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text('Xác nhận đặt sân'),
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        centerTitle: true,
+        title: const Text('Xác nhận & thanh toán'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: () => Navigator.pop(context),
+        ),
       ),
       body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header Decoration
-            Container(
-              width: double.infinity,
-              height: 60,
-              decoration: const BoxDecoration(
-                color: AppColors.primary,
-                borderRadius: BorderRadius.only(
-                  bottomLeft: Radius.circular(30),
-                  bottomRight: Radius.circular(30),
-                ),
+            const Text(
+              'Bước 2/3 · Kiểm tra trước khi đặt',
+              style: TextStyle(fontSize: 13.5, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 16),
+
+            // Summary Card
+            CauNoiCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const CauNoiPill(
+                    label: 'Chờ thanh toán',
+                    backgroundColor: AppColors.warningSoft,
+                    textColor: AppColors.warning,
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    widget.courtName,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    widget.subCourt.subCourtName,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Divider(),
+                  ),
+                  _infoRow(
+                    'Ngày chơi',
+                    DateFormat('dd/MM/yyyy').format(widget.bookingDate),
+                  ),
+                  const SizedBox(height: 8),
+                  _infoRow(
+                    'Khung giờ · Sân',
+                    '${_formatTime(widget.startTime)}–${_formatTime(widget.endTime)} · ${widget.subCourt.subCourtName}',
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Tổng tiền sân',
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      Text(
+                        '${formatter.format(totalPrice.toInt())} đ',
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
-            
-            Transform.translate(
-              offset: const Offset(0, -40),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Column(
-                  children: [
-                    // Main Info Card
-                    Container(
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(20),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.05),
-                            blurRadius: 15,
-                            offset: const Offset(0, 5),
-                          ),
-                        ],
-                      ),
-                      child: Column(
-                        children: [
-                          _buildSectionTitle(Icons.sports_tennis, 'Thông tin sân'),
-                          const SizedBox(height: 16),
-                          _buildInfoRow('Tên sân', widget.courtName),
-                          _buildInfoRow('Số sân', widget.subCourt.subCourtName),
-                          const Divider(height: 32),
-                          
-                          _buildSectionTitle(Icons.calendar_today, 'Thời gian'),
-                          const SizedBox(height: 16),
-                          _buildInfoRow('Ngày đặt', DateFormat('dd/MM/yyyy').format(widget.bookingDate)),
-                          _buildInfoRow('Giờ', '${_formatTime(widget.startTime)} - ${_formatTime(widget.endTime)}'),
-                          const Divider(height: 32),
-                          
-                          // Price Section
-                          Container(
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: AppColors.primary.withOpacity(0.05),
-                              borderRadius: BorderRadius.circular(15),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                const Text(
-                                  'Tổng cộng',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.textPrimary,
-                                  ),
-                                ),
-                                Text(
-                                  '${formatter.format(totalPrice.toInt())} đ',
-                                  style: const TextStyle(
-                                    fontSize: 22,
-                                    fontWeight: FontWeight.w900,
-                                    color: AppColors.primary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
+            const SizedBox(height: 18),
+
+            const BookingUserInfoBox(),
+            const SizedBox(height: 20),
+
+            const Text(
+              'Hình thức đặt sân & thanh toán',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            _modeCard(
+              index: 0,
+              title: 'Tìm đồng đội · Đặt cọc 30% (${formatter.format(depositPrice.toInt())} đ)',
+              subtitle: 'Đăng bài lên Cộng đồng để ghép người và chia tiền sân.',
+            ),
+            const SizedBox(height: 10),
+            _modeCard(
+              index: 1,
+              title: 'Đánh riêng · Thanh toán đủ (${formatter.format(totalPrice.toInt())} đ)',
+              subtitle: 'Bao trọn sân cho nhóm riêng, thanh toán 100% qua VietQR.',
+            ),
+            const SizedBox(height: 20),
+
+            CauNoiCard(
+              child: Column(
+                children: [
+                  _infoRow('Tiền sân', '${formatter.format(totalPrice.toInt())} đ'),
+                  const SizedBox(height: 8),
+                  _infoRow('Phí dịch vụ', '0 đ'),
+                  if (_selectedMode == 0) ...[
+                    const SizedBox(height: 8),
+                    _infoRow(
+                      'Thanh toán sau tại sân',
+                      '${formatter.format((totalPrice - depositPrice).toInt())} đ',
                     ),
-                    const SizedBox(height: 20),
-                    
-                    // User Info Card
-                    const BookingUserInfoBox(),
-                    const SizedBox(height: 30),
-                    
-                    // Action Buttons
-                    const Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        'Hình thức chơi',
+                  ],
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Divider(),
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Cần thanh toán hôm nay',
                         style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
                           color: AppColors.textPrimary,
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    
-                    // Button 1: Solo
-                    _buildActionButton(
-                      onPressed: _isLoading ? null : _bookAlone,
-                      icon: Icons.person_outline,
-                      title: 'Đánh riêng / Nhóm riêng',
-                      subtitle: 'Bạn sẽ bao trọn sân trong khung giờ này',
-                      color: Colors.blue[600]!,
-                    ),
-                    const SizedBox(height: 12),
-                    
-                    // Button 2: Find Teammates
-                    _buildActionButton(
-                      onPressed: _isLoading ? null : _findTeammates,
-                      icon: Icons.group_add_outlined,
-                      title: 'Tìm thêm người chơi',
-                      subtitle: 'Đăng tin để ghép nhóm và chia sẻ chi phí',
-                      color: AppColors.primary,
-                    ),
-                    const SizedBox(height: 40),
-                  ],
-                ),
+                      Text(
+                        '${formatter.format(payNow.toInt())} đ',
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+
+            const Text(
+              'Đổi lịch linh hoạt, chơi có trách nhiệm',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Sau khi chuyển khoản VietQR, quản trị viên sẽ xác nhận lịch sân của bạn nhanh chóng.',
+              style: TextStyle(
+                fontSize: 12.5,
+                color: AppColors.textSecondary,
+                height: 1.45,
+              ),
+            ),
+            const SizedBox(height: 20),
+
+            ElevatedButton(
+              onPressed: _isLoading
+                  ? null
+                  : () {
+                      if (_selectedMode == 0) {
+                        _findTeammates();
+                      } else {
+                        _bookAlone();
+                      }
+                    },
+              child: Text(
+                _selectedMode == 0
+                    ? 'Tiếp tục đặt cọc · ${formatter.format(depositPrice.toInt())} đ'
+                    : 'Thanh toán ngay · ${formatter.format(totalPrice.toInt())} đ',
               ),
             ),
           ],
@@ -454,111 +470,84 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
     );
   }
 
-  Widget _buildSectionTitle(IconData icon, String title) {
-    return Row(
-      children: [
-        Icon(icon, size: 20, color: AppColors.primary),
-        const SizedBox(width: 8),
-        Text(
-          title.toUpperCase(),
-          style: const TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 1.2,
-            color: AppColors.textSecondary,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildInfoRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(
-              fontSize: 15,
-              color: AppColors.textSecondary,
-            ),
-          ),
-          Text(
-            value,
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildActionButton({
-    required VoidCallback? onPressed,
-    required IconData icon,
+  Widget _modeCard({
+    required int index,
     required String title,
     required String subtitle,
-    required Color color,
   }) {
-    return InkWell(
-      onTap: onPressed,
-      borderRadius: BorderRadius.circular(15),
+    final selected = _selectedMode == index;
+    return GestureDetector(
+      onTap: () => setState(() => _selectedMode = index),
       child: Container(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(15),
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(15),
-          border: Border.all(color: color.withOpacity(0.3)),
-          boxShadow: [
-            BoxShadow(
-              color: color.withOpacity(0.1),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
+          color: selected ? AppColors.primarySoft : Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: selected ? AppColors.primary : AppColors.border,
+            width: selected ? 1.5 : 1,
+          ),
         ),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: color.withOpacity(0.1),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, color: color, size: 28),
+            Icon(
+              selected
+                  ? Icons.radio_button_checked_rounded
+                  : Icons.radio_button_off_rounded,
+              color: selected ? AppColors.primary : AppColors.textSecondary,
+              size: 20,
             ),
-            const SizedBox(width: 16),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     title,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: color,
+                    style: const TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textPrimary,
                     ),
                   ),
+                  const SizedBox(height: 4),
                   Text(
                     subtitle,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Colors.grey[600],
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: AppColors.textSecondary,
                     ),
                   ),
                 ],
               ),
             ),
-            Icon(Icons.arrow_forward_ios, size: 16, color: color),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _infoRow(String label, String value) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary),
+        ),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            style: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

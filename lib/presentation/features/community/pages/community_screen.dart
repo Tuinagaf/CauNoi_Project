@@ -1,25 +1,28 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import '../../../common_widgets/main_header.dart';
-import '../../../common_widgets/main_footer.dart';
-import '../widgets/match_card.dart';
-import '../providers/community_provider.dart';
-import '../../auth/providers/user_provider.dart';
-import '../widgets/post_match_bottom_sheet.dart';
-import '../widgets/match_detail_dialog.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../data/models/match_post_view_model.dart';
-import 'match_join_handler.dart';
-import 'community_tab_bar.dart';
-import '../../activity/pages/activity_screen.dart';
-import '../../court/pages/home_screen.dart';
-import '../../profile/pages/profile_screen.dart';
-import '../../../../core/utils/fixed_fab_location.dart';
+import '../../../common_widgets/cau_noi_nav.dart';
+import '../../../common_widgets/cau_noi_widgets.dart';
+import '../../../common_widgets/main_footer.dart';
 import '../../ai/pages/ai_chat_screen.dart';
+import '../providers/community_provider.dart';
+import '../widgets/match_card.dart';
+import '../widgets/match_detail_dialog.dart';
+import '../widgets/post_match_bottom_sheet.dart';
+import 'match_join_handler.dart';
 
-class CommunityScreen extends ConsumerWidget {
+/// Màn hình 11 · Cộng đồng tìm trận (Cầu Nối)
+class CommunityScreen extends ConsumerStatefulWidget {
   const CommunityScreen({super.key});
+
+  @override
+  ConsumerState<CommunityScreen> createState() => _CommunityScreenState();
+}
+
+class _CommunityScreenState extends ConsumerState<CommunityScreen> {
+  final TextEditingController _searchController = TextEditingController();
 
   static const List<String> _skillLevels = [
     'Tất cả',
@@ -29,174 +32,259 @@ class CommunityScreen extends ConsumerWidget {
   ];
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final currentTab = ref.watch(communityTabProvider);
     final skillFilter = ref.watch(skillFilterProvider);
-    final userAsync = ref.watch(userDataProvider);
     final currentUserId = FirebaseAuth.instance.currentUser?.uid ?? '';
 
     final postsAsync = currentTab == 1
         ? ref.watch(myPostsProvider)
         : ref.watch(filteredPostsProvider);
 
-    final userName = userAsync.maybeWhen(
-      data: (data) => data?['full_name'] ?? 'Người dùng',
-      orElse: () => 'Người dùng',
-    );
-
     return Scaffold(
-      backgroundColor: const Color(0xFFE5E5CA),
-      appBar: userAsync.when(
-  data: (data) => MainHeader(
-    userName: data?['full_name'] ?? 'Người dùng',
-    avatarBase64: data?['avatar_base64'],
-  ),
-  loading: () => const MainHeader(userName: '...'),
-  error: (_, __) => const MainHeader(userName: 'Người dùng'),
-),
-      body: Column(
-        children: [
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 16),
-            child: Text(
-              'TÌM ĐỒNG ĐỘI',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w900,
-                color: Color(0xFF407F3E),
+      backgroundColor: AppColors.background,
+      body: SafeArea(
+        child: CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Tìm đồng đội, thêm niềm vui',
+                      style: TextStyle(
+                        fontSize: 25,
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.textPrimary,
+                        letterSpacing: -0.4,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Những trận cầu quanh bạn đang mở tuyển thành viên',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Primary CTA: Đăng bài tìm người
+                    ElevatedButton.icon(
+                      onPressed: () => _openPostSheet(context),
+                      icon: const Icon(Icons.add_rounded, size: 20),
+                      label: const Text('Đăng bài tìm người'),
+                    ),
+                    const SizedBox(height: 16),
+
+                    const Text(
+                      'Tìm trận',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _searchController,
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        prefixIcon: const Icon(
+                          Icons.search_rounded,
+                          color: AppColors.textSecondary,
+                          size: 20,
+                        ),
+                        hintText: 'Sân, khu vực hoặc tên chủ trận',
+                        suffixIcon: _searchController.text.isNotEmpty
+                            ? IconButton(
+                                icon: const Icon(Icons.close_rounded, size: 18),
+                                onPressed: () {
+                                  _searchController.clear();
+                                  setState(() {});
+                                },
+                              )
+                            : null,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // Segmented Tabs: Đang tuyển / Nhóm của tôi
+                    CauNoiSegmentedTabs(
+                      tabs: const ['Đang tuyển', 'Nhóm của tôi'],
+                      selectedIndex: currentTab,
+                      onChanged: (index) =>
+                          ref.read(communityTabProvider.notifier).state = index,
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Skill filter pills
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: _skillLevels.map((level) {
+                          final selected = skillFilter == level;
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: GestureDetector(
+                              onTap: () => ref
+                                  .read(skillFilterProvider.notifier)
+                                  .state = level,
+                              child: CauNoiPill(
+                                label: level,
+                                backgroundColor: selected
+                                    ? AppColors.primary
+                                    : AppColors.primarySoft,
+                                textColor: selected
+                                    ? Colors.white
+                                    : AppColors.primary,
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    // AI Match Recommendation Card
+                    CauNoiAiBannerCard(
+                      title: 'Gợi ý trận hợp gu cùng AI.',
+                      subtitle: 'Tìm nhanh kèo cầu lông theo trình độ & giờ rảnh của bạn',
+                      actionLabel: 'Hỏi Trợ lý AI ngay',
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const AiChatScreen(),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 20),
+
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          currentTab == 1
+                              ? 'Nhóm & trận của tôi'
+                              : 'Trận đang tìm người',
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        const Text(
+                          '7 ngày tới',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-          _buildSkillFilter(ref, skillFilter),
-          const SizedBox(height: 12),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: CommunityTabBar(
-              currentTab: currentTab,
-              onTabChanged: (index) =>
-                  ref.read(communityTabProvider.notifier).state = index,
-              onPostPress: () => _openPostSheet(context),
+
+            postsAsync.when(
+              data: (posts) {
+                final query = _searchController.text.trim().toLowerCase();
+                final filtered = query.isEmpty
+                    ? posts
+                    : posts.where((m) {
+                        return m.title.toLowerCase().contains(query) ||
+                            m.courtName.toLowerCase().contains(query) ||
+                            m.subCourtName.toLowerCase().contains(query) ||
+                            m.hostName.toLowerCase().contains(query);
+                      }).toList();
+
+                if (filtered.isEmpty) {
+                  return SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 100),
+                      child: CauNoiCard(
+                        child: Center(
+                          child: Text(
+                            currentTab == 1
+                                ? 'Bạn chưa có trận nào trong 7 ngày tới.'
+                                : 'Không có trận nào phù hợp trong 7 ngày tới.',
+                            style: const TextStyle(
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }
+
+                return SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(4, 0, 4, 100),
+                  sliver: SliverList.builder(
+                    itemCount: filtered.length,
+                    itemBuilder: (context, index) {
+                      final match = filtered[index];
+                      final isMyMatch = match.hostId == currentUserId ||
+                          match.memberIds.contains(currentUserId) ||
+                          currentTab == 1;
+
+                      return MatchCard(
+                        match: match,
+                        isMyPost: isMyMatch,
+                        onJoinPressed: !isMyMatch
+                            ? () => MatchJoinHandler.handleJoinMatch(
+                                  context,
+                                  ref,
+                                  match,
+                                )
+                            : null,
+                        onDetailPressed: isMyMatch
+                            ? () => _showMatchDetail(context, match)
+                            : null,
+                      );
+                    },
+                  ),
+                );
+              },
+              loading: () => const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.all(32),
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+              ),
+              error: (err, _) => SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Center(child: Text('Lỗi: $err')),
+                ),
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          _buildPostsList(context, ref, postsAsync, currentTab, currentUserId),
-        ],
+          ],
+        ),
       ),
-      bottomNavigationBar: MainFooter(
-        currentIndex: 1,
-        onTap: (index) {
-          if (index == 0) {
-            Navigator.pushAndRemoveUntil(
-              context,
-              MaterialPageRoute(builder: (_) => HomeScreen()),
-              (route) => false,
-            );
-          } else if (index == 2) {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const ActivityScreen(),
-              ),
-            );
-          } else if (index == 3) {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => const ProfileScreen(),
-              ),
-            );
-          }
-        },
-      ),
-      floatingActionButton: FloatingActionButton(
+      floatingActionButton: CauNoiAiFab(
         onPressed: () {
           Navigator.push(
             context,
             MaterialPageRoute(builder: (_) => const AiChatScreen()),
           );
         },
-        backgroundColor: AppColors.primary,
-        child: const Icon(Icons.smart_toy_outlined, color: Colors.white),
       ),
-      floatingActionButtonLocation: const FixedCenterDockedFabLocation(),
-    );
-  }
-
-  Widget _buildSkillFilter(WidgetRef ref, String skillFilter) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: Colors.grey[300]!),
-          ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              value: skillFilter,
-              items: _skillLevels
-                  .map((s) => DropdownMenuItem(
-                        value: s,
-                        child: Text(s, style: const TextStyle(fontSize: 13)),
-                      ))
-                  .toList(),
-              onChanged: (val) {
-                if (val != null) {
-                  ref.read(skillFilterProvider.notifier).state = val;
-                }
-              },
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPostsList(
-    BuildContext context,
-    WidgetRef ref,
-    AsyncValue<List<MatchPostViewModel>> postsAsync,
-    int currentTab,
-    String currentUserId,
-  ) {
-    return Expanded(
-      child: postsAsync.when(
-        data: (posts) => posts.isEmpty
-            ? Center(
-                child: Text(
-                  currentTab == 1
-                      ? 'Bạn chưa có trận nào trong 7 ngày tới'
-                      : 'Không có trận nào trong 7 ngày tới',
-                ),
-              )
-            : ListView.builder(
-                padding: const EdgeInsets.only(top: 8, bottom: 100),
-                itemCount: posts.length,
-                itemBuilder: (context, index) {
-                  final match = posts[index];
-                  // ✅ Xác định nếu người dùng là chủ sân hoặc thành viên
-                  final isMyMatch = match.hostId == currentUserId ||
-                      match.memberIds.contains(currentUserId) ||
-                      currentTab == 1; // Trong tab "Trận của tôi" thì chắc chắn là của tôi
-
-                  return MatchCard(
-                    match: match,
-                    isMyPost: isMyMatch,
-                    onJoinPressed: !isMyMatch
-                        ? () => MatchJoinHandler.handleJoinMatch(
-                            context, ref, match)
-                        : null,
-                    onDetailPressed: isMyMatch
-                        ? () => _showMatchDetail(context, match)
-                        : null,
-                  );
-                },
-              ),
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, _) => Center(child: Text('Lỗi: $err')),
+      bottomNavigationBar: MainFooter(
+        currentIndex: 3,
+        onTap: (index) => CauNoiNav.navigateToTab(context, 3, index),
       ),
     );
   }

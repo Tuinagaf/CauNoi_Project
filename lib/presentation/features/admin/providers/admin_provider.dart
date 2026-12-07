@@ -186,7 +186,7 @@ final subCourtNameProvider = FutureProvider.family<String, String>((ref, subCour
 
 // Fetch admin reports from Python FastAPI backend
 final adminReportProvider = FutureProvider.family<Map<String, dynamic>, String>((ref, range) async {
-  const String baseUrl = 'http://172.26.36.152:8000';
+  const String baseUrl = 'http://127.0.0.1:8000';
   final url = Uri.parse('$baseUrl/admin/reports?range=$range');
   try {
     final response = await http.get(url).timeout(const Duration(seconds: 10));
@@ -202,7 +202,7 @@ final adminReportProvider = FutureProvider.family<Map<String, dynamic>, String>(
 
 // Download docx report from Python FastAPI backend and save to Downloads
 Future<String> exportAdminReportToWord(String range) async {
-  const String baseUrl = 'http://172.26.36.152:8000';
+  const String baseUrl = 'http://127.0.0.1:8000';
   final url = Uri.parse('$baseUrl/admin/reports/export?range=$range');
   
   try {

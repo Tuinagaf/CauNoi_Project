@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/constants/app_colors.dart';
+import '../../../common_widgets/cau_noi_widgets.dart';
+import '../../booking/pages/booking_screen.dart';
+import '../../court/providers/court_provider.dart';
 import '../providers/ai_chat_provider.dart';
 import '../services/ai_service.dart';
 import '../widgets/chat_bubble.dart';
 import '../widgets/quick_actions_row.dart';
 
+/// Màn hình Trợ lý AI Gemini được nâng cấp đồng bộ hoàn toàn với hệ thống Cầu Nối
 class AiChatScreen extends ConsumerStatefulWidget {
   const AiChatScreen({super.key});
 
@@ -45,7 +50,7 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen>
         if (animated) {
           _scrollController.animateTo(
             _scrollController.position.maxScrollExtent,
-            duration: const Duration(milliseconds: 350),
+            duration: const Duration(milliseconds: 300),
             curve: Curves.easeOut,
           );
         } else {
@@ -65,6 +70,8 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen>
   @override
   Widget build(BuildContext context) {
     final chatState = ref.watch(aiChatProvider);
+    final court = ref.watch(singleCourtProvider).value;
+    final subCourts = ref.watch(homeSubCourtsProvider).value ?? [];
 
     ref.listen(aiChatProvider, (previous, next) {
       if (previous?.messages.length != next.messages.length) {
@@ -73,22 +80,106 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen>
     });
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F9F6),
+      backgroundColor: AppColors.background,
       appBar: _buildAppBar(),
       body: Column(
         children: [
-          // Banner cảnh báo khi Key chưa cấu hình
           if (!AiService.isConfigured) _buildApiKeyBanner(),
 
-          // Vùng hiển thị tin nhắn
+          // Quick booking highlight bar synced with Cầu Nối dark card
+          if (subCourts.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryDark,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: AppColors.accentLime,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(
+                        Icons.sports_tennis_rounded,
+                        color: AppColors.primaryDark,
+                        size: 18,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            court?.name ?? 'Sân cầu lông Cầu Nối',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13.5,
+                            ),
+                          ),
+                          Text(
+                            '${subCourts.length} sân đang mở · Đặt nhanh từ khung chat',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.75),
+                              fontSize: 11.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        backgroundColor: AppColors.accentLime,
+                        foregroundColor: AppColors.primaryDark,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 6),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => BookingScreen(
+                              courtName: court?.name ?? 'Sân cầu lông',
+                              subCourt: subCourts.first,
+                            ),
+                          ),
+                        );
+                      },
+                      child: const Text(
+                        'Đặt ngay',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+          // Messages List
           Expanded(
             child: Stack(
               children: [
                 ListView.builder(
                   controller: _scrollController,
-                  padding: const EdgeInsets.symmetric(vertical: 20),
-                  itemCount: chatState.messages.length +
-                      (chatState.isLoading ? 1 : 0),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  itemCount:
+                      chatState.messages.length + (chatState.isLoading ? 1 : 0),
                   itemBuilder: (context, index) {
                     if (index == chatState.messages.length &&
                         chatState.isLoading) {
@@ -107,34 +198,29 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen>
             ),
           ),
 
-          // Quick actions
           QuickActionsRow(onActionTap: _sendMessage),
-
-          // Input bar
           _buildInputBar(),
         ],
       ),
     );
   }
 
-  // ── Widgets ────────────────────────────────────────────
-
   Widget _buildApiKeyBanner() {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      color: const Color(0xFFFFF8E1),
+      color: AppColors.warningSoft,
       child: const Row(
         children: [
-          Icon(Icons.warning_amber_rounded, color: Color(0xFFF59E0B), size: 18),
+          Icon(Icons.warning_amber_rounded, color: AppColors.warning, size: 18),
           SizedBox(width: 8),
           Expanded(
             child: Text(
               'AI chưa được kích hoạt — cần API Key từ aistudio.google.com',
               style: TextStyle(
-                color: Color(0xFF92400E),
+                color: AppColors.warning,
                 fontSize: 12,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
@@ -151,17 +237,18 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen>
         decoration: BoxDecoration(
           color: Colors.white,
           shape: BoxShape.circle,
+          border: Border.all(color: AppColors.border),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.12),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
+              color: Colors.black.withValues(alpha: 0.08),
+              blurRadius: 8,
+              offset: const Offset(0, 3),
             ),
           ],
         ),
         child: const Icon(
           Icons.arrow_downward_rounded,
-          color: Color(0xFF4A6136),
+          color: AppColors.primary,
           size: 20,
         ),
       ),
@@ -170,35 +257,65 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen>
 
   PreferredSizeWidget _buildAppBar() {
     return AppBar(
-      backgroundColor: const Color(0xFF4A6136),
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
       elevation: 0,
+      bottom: const PreferredSize(
+        preferredSize: Size.fromHeight(1),
+        child: Divider(height: 1, color: AppColors.border),
+      ),
       leading: IconButton(
-        icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 20),
+        icon: const Icon(Icons.arrow_back_rounded, color: AppColors.primary),
         onPressed: () => Navigator.pop(context),
       ),
       title: Row(
         children: [
           Container(
-            width: 36,
-            height: 36,
+            width: 38,
+            height: 38,
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.15),
-              shape: BoxShape.circle,
+              color: AppColors.primaryDark,
+              borderRadius: BorderRadius.circular(12),
             ),
-            child: const Icon(Icons.smart_toy_outlined, color: Colors.white, size: 20),
+            child: const Icon(
+              Icons.auto_awesome_rounded,
+              color: AppColors.accentLime,
+              size: 20,
+            ),
           ),
           const SizedBox(width: 10),
-          const Column(
+          Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                'Trợ lý AI',
-                style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+              const Text(
+                'Trợ lý AI Gemini',
+                style: TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
-              Text(
-                'BadmintonApp Assistant',
-                style: TextStyle(color: Colors.white70, fontSize: 11),
+              Row(
+                children: [
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFF22C55E),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  const Text(
+                    'Đang hoạt động · Cầu Nối',
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -206,14 +323,21 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen>
       ),
       actions: [
         IconButton(
-          icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+          icon: const Icon(Icons.refresh_rounded, color: AppColors.primary),
           tooltip: 'Bắt đầu hội thoại mới',
           onPressed: () {
             showDialog(
               context: context,
               builder: (_) => AlertDialog(
-                title: const Text('Bắt đầu lại?'),
-                content: const Text('Toàn bộ lịch sử trò chuyện sẽ bị xóa.'),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                title: const Text(
+                  'Bắt đầu hội thoại mới?',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+                content:
+                    const Text('Toàn bộ lịch sử trò chuyện hiện tại sẽ được làm mới.'),
                 actions: [
                   TextButton(
                     onPressed: () => Navigator.pop(context),
@@ -225,8 +349,11 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen>
                       ref.read(aiChatProvider.notifier).resetConversation();
                     },
                     child: const Text(
-                      'Bắt đầu lại',
-                      style: TextStyle(color: Color(0xFF4A6136)),
+                      'Làm mới',
+                      style: TextStyle(
+                        color: AppColors.primary,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ],
@@ -240,16 +367,10 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen>
 
   Widget _buildInputBar() {
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
-      decoration: BoxDecoration(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+      decoration: const BoxDecoration(
         color: Colors.white,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
-            offset: const Offset(0, -2),
-            blurRadius: 8,
-          ),
-        ],
+        border: Border(top: BorderSide(color: AppColors.border)),
       ),
       child: SafeArea(
         top: false,
@@ -260,21 +381,26 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen>
               child: Container(
                 constraints: const BoxConstraints(maxHeight: 120),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF2F5F0),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: const Color(0xFF4A6136).withValues(alpha: 0.2),
-                  ),
+                  color: AppColors.background,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: AppColors.border),
                 ),
                 child: TextField(
                   controller: _textController,
                   maxLines: null,
-                  textInputAction: TextInputAction.newline,
+                  textInputAction: TextInputAction.send,
                   decoration: const InputDecoration(
-                    hintText: 'Hỏi về lịch cầu lông của bạn...',
-                    hintStyle: TextStyle(color: Color(0xFFAAAAAA), fontSize: 14),
+                    hintText: 'Hỏi Gemini về sân trống, lịch chơi...',
+                    hintStyle: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 14,
+                    ),
                     border: InputBorder.none,
-                    contentPadding: EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    filled: false,
+                    contentPadding:
+                        EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   ),
                   onSubmitted: (v) {
                     if (v.trim().isNotEmpty) _sendMessage(v);
@@ -282,84 +408,29 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen>
                 ),
               ),
             ),
-            const SizedBox(width: 8),
-            _SendButton(onPressed: () => _sendMessage(_textController.text)),
+            const SizedBox(width: 10),
+            GestureDetector(
+              onTap: () => _sendMessage(_textController.text),
+              child: Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: AppColors.primary,
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: const Icon(
+                  Icons.send_rounded,
+                  color: AppColors.accentLime,
+                  size: 20,
+                ),
+              ),
+            ),
           ],
         ),
       ),
     );
   }
 }
-
-// ── Animated Send Button ────────────────────────────────
-
-class _SendButton extends StatefulWidget {
-  final VoidCallback onPressed;
-  const _SendButton({required this.onPressed});
-
-  @override
-  State<_SendButton> createState() => _SendButtonState();
-}
-
-class _SendButtonState extends State<_SendButton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 150),
-      lowerBound: 0.9,
-      upperBound: 1.0,
-      value: 1.0,
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTapDown: (_) => _controller.reverse(),
-      onTapUp: (_) {
-        _controller.forward();
-        widget.onPressed();
-      },
-      onTapCancel: () => _controller.forward(),
-      child: ScaleTransition(
-        scale: _controller,
-        child: Container(
-          width: 46,
-          height: 46,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFF5A7A40), Color(0xFF3D5228)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF4A6136).withValues(alpha: 0.4),
-                blurRadius: 8,
-                offset: const Offset(0, 3),
-              ),
-            ],
-          ),
-          child: const Icon(Icons.send_rounded, color: Colors.white, size: 20),
-        ),
-      ),
-    );
-  }
-}
-
-// ── Typing Indicator ────────────────────────────────────
 
 class _TypingIndicator extends StatefulWidget {
   const _TypingIndicator();
@@ -380,11 +451,11 @@ class _TypingIndicatorState extends State<_TypingIndicator>
       3,
       (i) => AnimationController(
         vsync: this,
-        duration: const Duration(milliseconds: 600),
+        duration: const Duration(milliseconds: 550),
       ),
     );
     _animations = _controllers
-        .map((c) => Tween<double>(begin: 0, end: -8).animate(
+        .map((c) => Tween<double>(begin: 0, end: -6).animate(
               CurvedAnimation(parent: c, curve: Curves.easeInOut),
             ))
         .toList();
@@ -394,12 +465,12 @@ class _TypingIndicatorState extends State<_TypingIndicator>
   void _startAnimation() async {
     while (mounted) {
       for (int i = 0; i < _controllers.length; i++) {
-        await Future.delayed(Duration(milliseconds: 150 * i));
+        await Future.delayed(Duration(milliseconds: 140 * i));
         if (mounted) {
           _controllers[i].forward().then((_) => _controllers[i].reverse());
         }
       }
-      await Future.delayed(const Duration(milliseconds: 500));
+      await Future.delayed(const Duration(milliseconds: 450));
     }
   }
 
@@ -421,18 +492,12 @@ class _TypingIndicatorState extends State<_TypingIndicator>
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: const BorderRadius.only(
-            topLeft: Radius.circular(20),
-            topRight: Radius.circular(20),
-            bottomRight: Radius.circular(20),
-            bottomLeft: Radius.circular(4),
+            topLeft: Radius.circular(18),
+            topRight: Radius.circular(18),
+            bottomRight: Radius.circular(18),
+            bottomLeft: Radius.circular(6),
           ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.06),
-              blurRadius: 6,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          border: Border.all(color: AppColors.border),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -443,10 +508,10 @@ class _TypingIndicatorState extends State<_TypingIndicator>
                 offset: Offset(0, _animations[i].value),
                 child: Container(
                   margin: const EdgeInsets.symmetric(horizontal: 3),
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF4A6136).withValues(alpha: 0.6),
+                  width: 7,
+                  height: 7,
+                  decoration: const BoxDecoration(
+                    color: AppColors.primary,
                     shape: BoxShape.circle,
                   ),
                 ),

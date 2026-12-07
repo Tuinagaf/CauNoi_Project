@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../data/models/match_post_view_model.dart';
-import 'dart:convert';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../presentation/features/auth/providers/user_profile_provider.dart';
+import '../../../common_widgets/cau_noi_widgets.dart';
+import '../../profile/pages/public_profile_screen.dart';
 
 class MatchCard extends ConsumerWidget {
   final MatchPostViewModel match;
@@ -23,7 +24,6 @@ class MatchCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final hostDataAsync = ref.watch(userProfileProvider(match.hostId));
-    
     final hostAvatar = hostDataAsync.maybeWhen(
       data: (data) => data?['avatar_base64'] as String?,
       orElse: () => match.hostAvatarBase64,
@@ -36,181 +36,152 @@ class MatchCard extends ConsumerWidget {
     final dateStr = isToday
         ? 'Hôm nay'
         : DateFormat('dd/MM/yyyy').format(match.bookingDate);
+    final isFull = match.status == 'full' || match.slotsNeeded <= 0;
+    final rating = (match.hostReliabilityScore / 100 * 5).clamp(0.0, 5.0);
 
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.06),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              CircleAvatar(
-  radius: 22,
-  backgroundColor: AppColors.secondary.withOpacity(0.3),
-
-  backgroundImage:
-      hostAvatar != null &&
-              hostAvatar.isNotEmpty
-          ? MemoryImage(
-              base64Decode(
-                hostAvatar,
-              ),
-            )
-          : null,
-
-  child:
-      hostAvatar == null ||
-              hostAvatar.isEmpty
-          ? const Icon(
-              Icons.person,
-              color: AppColors.secondary,
-              size: 24,
-            )
-          : null,
-),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  match.hostName,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 17,
-                    color: AppColors.textPrimary,
-                  ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+      child: CauNoiCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Status + Skill pills
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                CauNoiPill(
+                  label: isFull ? 'Đã đủ đội' : 'Đang tuyển',
+                  backgroundColor:
+                      isFull ? AppColors.surfaceMuted : AppColors.primarySoft,
+                  textColor:
+                      isFull ? AppColors.textSecondary : AppColors.primary,
                 ),
-              ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFF3CD),
-                  borderRadius: BorderRadius.circular(20),
+                CauNoiPill(
+                  label: match.skillLevel,
+                  backgroundColor: AppColors.surfaceMuted,
+                  textColor: AppColors.textSecondary,
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      (match.hostReliabilityScore / 100 * 5)
-                          .toStringAsFixed(1), // 👈 tính từ reliability_score
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 13),
+              ],
+            ),
+            const SizedBox(height: 10),
+
+            // Title
+            Text(
+              match.title,
+              style: const TextStyle(
+                fontSize: 16.5,
+                fontWeight: FontWeight.w800,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 6),
+
+            // Schedule & Venue
+            Text(
+              '$dateStr · ${match.startTime}–${match.endTime}\n${match.courtName} · ${match.subCourtName}',
+              style: const TextStyle(
+                fontSize: 13,
+                color: AppColors.textSecondary,
+                height: 1.45,
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Divider(),
+            ),
+
+            // Host row (tap to view Public Profile 18!)
+            GestureDetector(
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => PublicProfileScreen(
+                      userId: match.hostId,
+                      fallbackName: match.hostName,
                     ),
-                    const SizedBox(width: 4),
-                    const Icon(Icons.star, color: Colors.amber, size: 14),
-                  ],
-                ),
+                  ),
+                );
+              },
+              child: Row(
+                children: [
+                  CauNoiAvatar(
+                    name: match.hostName,
+                    avatarBase64: hostAvatar,
+                    radius: 19,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          match.hostName,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14.5,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        Text(
+                          'Độ uy tín ${match.hostReliabilityScore.toInt()}% · ${rating.toStringAsFixed(1)} ★',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    color: AppColors.textSecondary,
+                    size: 20,
+                  ),
+                ],
               ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              const Icon(Icons.location_on, size: 17, color: AppColors.primary),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '${match.courtName} - ${match.subCourtName}',
+            ),
+            const SizedBox(height: 12),
+
+            // Slots badge
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                CauNoiPill(
+                  label: isFull
+                      ? 'Đủ thành viên (${match.memberIds.length + 1})'
+                      : 'Cần thêm ${match.slotsNeeded} người',
+                  backgroundColor:
+                      isFull ? AppColors.surfaceMuted : AppColors.accentLime,
+                  textColor:
+                      isFull ? AppColors.textSecondary : AppColors.primaryDark,
+                ),
+                Text(
+                  '${match.memberIds.length + 1} đang tham gia',
                   style: const TextStyle(
-                    fontSize: 15,
+                    fontSize: 12.5,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
+                    color: AppColors.primary,
                   ),
                 ),
+              ],
+            ),
+            const SizedBox(height: 12),
+
+            // CTA Button
+            if (isMyPost && onDetailPressed != null)
+              OutlinedButton(
+                onPressed: onDetailPressed,
+                child: const Text('Xem phòng nhóm & chi tiết'),
+              )
+            else if (!isMyPost && !isFull && onJoinPressed != null)
+              OutlinedButton(
+                onPressed: onJoinPressed,
+                child: const Text('Xem trận & tham gia'),
               ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              const Icon(Icons.access_time_outlined,
-                  size: 17, color: AppColors.textSecondary),
-              const SizedBox(width: 8),
-              Text(
-                '$dateStr, ${match.startTime} - ${match.endTime}',
-                style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.textSecondary),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              const Icon(Icons.bar_chart_outlined,
-                  size: 17, color: AppColors.textSecondary),
-              const SizedBox(width: 8),
-              Text(
-                'Trình độ: ${match.skillLevel}',
-                style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.textSecondary),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Divider(color: Colors.grey[200], height: 1),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Text(
-                'Còn thiếu ${match.slotsNeeded} người',
-                style: const TextStyle(
-                  color: AppColors.error,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 14,
-                ),
-              ),
-              const Spacer(),
-              // 👇 Hiển thị nút khác nhau
-              if (isMyPost && onDetailPressed != null)
-                ElevatedButton.icon(
-                  onPressed: onDetailPressed,
-                  icon: const Icon(Icons.info_outline, size: 16),
-                  label: const Text('Chi tiết'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10)),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 10),
-                  ),
-                )
-              else if (!isMyPost && onJoinPressed != null)
-                ElevatedButton(
-                  onPressed: onJoinPressed,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10)),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 20, vertical: 10),
-                  ),
-                  child: const Text(
-                    'Tham gia',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                  ),
-                ),
-            ],
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

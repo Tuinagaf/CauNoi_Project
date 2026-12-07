@@ -36,6 +36,7 @@ def create_admin():
         print(f"  Da tao user moi (UID: {uid})")
 
     user_data = {
+        "firebase_uid": uid,
         "full_name": ADMIN_NAME,
         "email": ADMIN_EMAIL,
         "phone": ADMIN_PHONE,

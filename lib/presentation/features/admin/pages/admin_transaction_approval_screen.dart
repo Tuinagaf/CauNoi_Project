@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../../../core/constants/app_colors.dart';
+import '../../../common_widgets/cau_noi_widgets.dart';
 import '../providers/admin_provider.dart';
 import '../widgets/transaction_info_card.dart';
 
@@ -16,33 +16,76 @@ class AdminTransactionApprovalScreen extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Padding(
-          padding: EdgeInsets.all(16.0),
+          padding: EdgeInsets.fromLTRB(20, 18, 20, 4),
           child: Text(
             'Giao dịch chờ duyệt',
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF4A6136)),
+            style: TextStyle(
+              fontSize: 23,
+              fontWeight: FontWeight.w900,
+              color: AppColors.textPrimary,
+            ),
           ),
         ),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 20),
+          child: Text(
+            'Đối chiếu chuyển khoản VietQR và duyệt lịch đặt sân cho người chơi.',
+            style: TextStyle(fontSize: 13.5, color: AppColors.textSecondary),
+          ),
+        ),
+        const SizedBox(height: 12),
         Expanded(
           child: pendingTransactionsAsync.when(
             data: (transactions) {
               if (transactions.isEmpty) {
                 return Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.check_circle_outline, size: 64, color: Colors.green.withOpacity(0.3)),
-                      const SizedBox(height: 16),
-                      const Text('Tất cả giao dịch đã được xử lý', style: TextStyle(color: Colors.grey)),
-                    ],
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: CauNoiCard(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 56,
+                            height: 56,
+                            decoration: const BoxDecoration(
+                              color: AppColors.primarySoft,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.check_circle_outline_rounded,
+                              size: 32,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          const Text(
+                            'Tất cả giao dịch đã được xử lý',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          const Text(
+                            'Khi có chuyển khoản mới từ người chơi, danh sách sẽ hiển thị tại đây.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 );
               }
               return ListView.builder(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                 itemCount: transactions.length,
-                itemBuilder: (context, index) {
-                  return TransactionInfoCard(transactionData: transactions[index]);
-                },
+                itemBuilder: (context, index) =>
+                    TransactionInfoCard(transactionData: transactions[index]),
               );
             },
             loading: () => const Center(child: CircularProgressIndicator()),

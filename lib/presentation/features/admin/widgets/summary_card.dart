@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/constants/app_colors.dart';
 
 class SummaryCard extends StatelessWidget {
   final String title;
@@ -21,16 +22,11 @@ class SummaryCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-        border: isHighlighted ? Border.all(color: color.withOpacity(0.3), width: 1) : null,
+        color: isHighlighted ? AppColors.primaryDark : Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: isHighlighted ? AppColors.primaryDark : AppColors.border,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -39,26 +35,38 @@ class SummaryCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: color.withOpacity(0.1),
+              color: isHighlighted
+                  ? AppColors.accentLime
+                  : AppColors.primarySoft,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(icon, color: color, size: 24),
+            child: Icon(
+              icon,
+              color: isHighlighted ? AppColors.primaryDark : AppColors.primary,
+              size: 20,
+            ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Text(
             value,
             style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: isHighlighted ? color : Colors.black87,
+              fontSize: 19,
+              fontWeight: FontWeight.w900,
+              color: isHighlighted ? AppColors.accentLime : AppColors.textPrimary,
             ),
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
           Text(
             title,
-            style: const TextStyle(
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
               fontSize: 12,
-              color: Colors.black54,
+              fontWeight: FontWeight.w500,
+              color: isHighlighted
+                  ? Colors.white.withValues(alpha: 0.78)
+                  : AppColors.textSecondary,
             ),
           ),
         ],

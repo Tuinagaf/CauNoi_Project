@@ -25,21 +25,33 @@ def _free_port(port: int = 8000):
                     print(f"[startup] Freed port {port} (killed PID {conn.pid})")
                 except Exception:
                     pass
-    except ImportError:
-        # psutil not installed – fall back to netstat+taskkill on Windows
-        try:
-            result = subprocess.check_output(
-                f'netstat -ano | findstr ":{port} "', shell=True, text=True, stderr=subprocess.DEVNULL
-            )
-            for line in result.splitlines():
-                parts = line.split()
-                if parts and parts[-1].isdigit():
-                    pid = int(parts[-1])
-                    subprocess.call(f'taskkill /F /PID {pid}', shell=True,
-                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                    print(f"[startup] Freed port {port} (killed PID {pid})")
-        except Exception:
-            pass
+    except Exception:
+        # psutil.net_connections requires root on macOS (AccessDenied), or psutil is missing
+        if sys.platform == "win32":
+            try:
+                result = subprocess.check_output(
+                    f'netstat -ano | findstr ":{port} "', shell=True, text=True, stderr=subprocess.DEVNULL
+                )
+                for line in result.splitlines():
+                    parts = line.split()
+                    if parts and parts[-1].isdigit():
+                        pid = int(parts[-1])
+                        subprocess.call(f'taskkill /F /PID {pid}', shell=True,
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                        print(f"[startup] Freed port {port} (killed PID {pid})")
+            except Exception:
+                pass
+        else:
+            try:
+                result = subprocess.check_output(
+                    f'lsof -ti :{port}', shell=True, text=True, stderr=subprocess.DEVNULL
+                )
+                for line in result.splitlines():
+                    if line.strip().isdigit():
+                        os.kill(int(line.strip()), signal.SIGKILL)
+                        print(f"[startup] Freed port {port} (killed PID {line.strip()})")
+            except Exception:
+                pass
 
 _free_port(8000)
 # ─────────────────────────────────────────────────────────────────────────────

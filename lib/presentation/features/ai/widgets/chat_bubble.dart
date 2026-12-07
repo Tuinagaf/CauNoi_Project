@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../../../../core/constants/app_colors.dart';
 import '../providers/ai_chat_provider.dart';
 
+/// Bong bóng chat AI & Người dùng đồng bộ giao diện Cầu Nối
 class ChatBubble extends StatelessWidget {
   final ChatMessage message;
 
@@ -13,29 +15,24 @@ class ChatBubble extends StatelessWidget {
     final timeStr = DateFormat('HH:mm').format(message.timestamp);
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 16),
+      padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 16),
       child: Row(
         mainAxisAlignment:
             isUser ? MainAxisAlignment.end : MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           if (!isUser) ...[
-            // AI avatar
             Container(
-              width: 30,
-              height: 30,
-              margin: const EdgeInsets.only(right: 8, bottom: 2),
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [Color(0xFF5A7A40), Color(0xFF3D5228)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                shape: BoxShape.circle,
+              width: 32,
+              height: 32,
+              margin: const EdgeInsets.only(right: 8, bottom: 18),
+              decoration: BoxDecoration(
+                color: AppColors.primaryDark,
+                borderRadius: BorderRadius.circular(11),
               ),
               child: const Icon(
-                Icons.smart_toy_outlined,
-                color: Colors.white,
+                Icons.auto_awesome_rounded,
+                color: AppColors.accentLime,
                 size: 16,
               ),
             ),
@@ -47,65 +44,44 @@ class ChatBubble extends StatelessWidget {
               children: [
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    vertical: 10,
-                    horizontal: 14,
+                    vertical: 12,
+                    horizontal: 15,
                   ),
                   decoration: BoxDecoration(
-                    color: isUser ? const Color(0xFF4A6136) : Colors.white,
+                    color: isUser ? AppColors.primary : Colors.white,
                     borderRadius: BorderRadius.only(
                       topLeft: const Radius.circular(18),
                       topRight: const Radius.circular(18),
-                      bottomLeft: Radius.circular(isUser ? 18 : 4),
-                      bottomRight: Radius.circular(isUser ? 4 : 18),
+                      bottomLeft: Radius.circular(isUser ? 18 : 6),
+                      bottomRight: Radius.circular(isUser ? 6 : 18),
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.07),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
+                    border: isUser
+                        ? null
+                        : Border.all(color: AppColors.border),
                   ),
                   constraints: BoxConstraints(
-                    maxWidth: MediaQuery.of(context).size.width * 0.72,
+                    maxWidth: MediaQuery.of(context).size.width * 0.76,
                   ),
                   child: Text(
                     message.text,
                     style: TextStyle(
-                      color: isUser ? Colors.white : const Color(0xFF1A1A1A),
+                      color: isUser ? Colors.white : AppColors.textPrimary,
                       fontSize: 14.5,
-                      height: 1.45,
+                      height: 1.5,
                     ),
                   ),
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 4),
                 Text(
                   timeStr,
-                  style: TextStyle(
-                    color: Colors.grey.shade500,
+                  style: const TextStyle(
+                    color: AppColors.textSecondary,
                     fontSize: 11,
                   ),
                 ),
               ],
             ),
           ),
-          if (isUser) ...[
-            // User avatar placeholder
-            Container(
-              width: 30,
-              height: 30,
-              margin: const EdgeInsets.only(left: 8, bottom: 2),
-              decoration: BoxDecoration(
-                color: const Color(0xFF4A6136).withValues(alpha: 0.15),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.person_outline_rounded,
-                color: Color(0xFF4A6136),
-                size: 16,
-              ),
-            ),
-          ],
         ],
       ),
     );

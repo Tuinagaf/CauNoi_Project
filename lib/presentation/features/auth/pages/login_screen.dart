@@ -1,36 +1,46 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../../../../../core/constants/app_colors.dart';
 import '../../../../../core/utils/validators.dart';
-import '../../../../../core/constants/app_sizes.dart';
+import '../../../common_widgets/cau_noi_widgets.dart';
 import '../providers/login_provider.dart';
 import '../pages/register_screen.dart';
 import '../pages/forgot_password_screen.dart';
 import '../../court/pages/home_screen.dart';
 import '../providers/user_provider.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-
 import '../../admin/pages/admin_main_screen.dart';
 
-class LoginScreen extends ConsumerWidget {
-  LoginScreen({super.key});
+class LoginScreen extends ConsumerStatefulWidget {
+  const LoginScreen({super.key});
 
+  @override
+  ConsumerState<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passController = TextEditingController();
+  bool _obscurePassword = true;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  void dispose() {
+    _emailController.dispose();
+    _passController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     ref.listen<AsyncValue<UserCredential?>>(loginStateProvider, (previous, next) {
       next.when(
         data: (credential) async {
           if (previous is AsyncLoading && credential != null) {
-            if (context.mounted) Navigator.pop(context); // Đóng loading dialog
-
+            if (context.mounted) Navigator.pop(context);
             ref.invalidate(userDataProvider);
 
-            // Truy vấn Firestore để lấy role người dùng
             try {
               final db = FirebaseFirestore.instance;
               final uid = credential.user!.uid;
@@ -41,7 +51,7 @@ class LoginScreen extends ConsumerWidget {
                   .limit(1)
                   .get();
 
-              String role = 'player'; // Mặc định là người chơi
+              String role = 'player';
               if (snapshot.docs.isNotEmpty) {
                 final data = snapshot.docs.first.data();
                 role = (data['role'] ?? 'player').toString().toLowerCase();
@@ -49,7 +59,6 @@ class LoginScreen extends ConsumerWidget {
 
               if (!context.mounted) return;
 
-              // Điều hướng dựa trên role
               if (role == 'admin') {
                 Navigator.pushAndRemoveUntil(
                   context,
@@ -63,8 +72,7 @@ class LoginScreen extends ConsumerWidget {
                   (route) => false,
                 );
               }
-            } catch (e) {
-              // Nếu lỗi truy vấn, mặc định chuyển về HomeScreen
+            } catch (_) {
               if (context.mounted) {
                 Navigator.pushAndRemoveUntil(
                   context,
@@ -76,11 +84,12 @@ class LoginScreen extends ConsumerWidget {
           }
         },
         error: (err, _) {
-          if (context.mounted) Navigator.pop(context); // Đóng loading dialog
+          if (context.mounted) Navigator.pop(context);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-                content: Text(err.toString()),
-                backgroundColor: AppColors.error),
+              content: Text(err.toString()),
+              backgroundColor: AppColors.error,
+            ),
           );
         },
         loading: () {
@@ -97,132 +106,204 @@ class LoginScreen extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(30),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              children: [
-                // Khối minh họa (Giữ nguyên UI bạn A)
-                Container(
-                  height: 100,
-                  width: 100,
-                  decoration: BoxDecoration(
-                      color: AppColors.secondary,
-                      borderRadius: BorderRadius.circular(50),
-                      boxShadow: [
-                        BoxShadow(
-                            color: AppColors.primary.withOpacity(0.2),
-                            blurRadius: 10)
-                      ]),
-                  child: const Icon(Icons.sports_tennis,
-                      color: Colors.white, size: 50),
-                ),
-                const SizedBox(height: 30),
-                const Text("ĐĂNG NHẬP",
-                    style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w900,
-                        color: AppColors.primary)),
-                const SizedBox(height: 30),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const CauNoiLogo(iconSize: 38, fontSize: 24),
+                    const SizedBox(height: 18),
 
-                // Email field
-                TextFormField(
-                  controller: _emailController,
-                  validator: Validators.validateEmail,
-                  decoration: InputDecoration(
-                      prefixIcon:
-                          const Icon(Icons.email, color: AppColors.secondary),
-                      hintText: "Email",
-                      filled: true,
-                      fillColor: Colors.white,
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(15),
-                          borderSide: BorderSide.none)),
-                ),
-                const SizedBox(height: 15),
-
-                // Password field
-                TextFormField(
-                  controller: _passController,
-                  obscureText: true,
-                  validator: Validators.validatePassword,
-                  decoration: InputDecoration(
-                      prefixIcon:
-                          const Icon(Icons.lock, color: AppColors.secondary),
-                      hintText: "Mật khẩu",
-                      filled: true,
-                      fillColor: Colors.white,
-                      border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(15),
-                          borderSide: BorderSide.none)),
-                ),
-
-                TextButton(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (context) => const ForgotPasswordScreen()),
-                    );
-                  },
-                  child: const Text(
-                    "Quên mật khẩu?",
-                    style: TextStyle(
-                        color: AppColors.secondary,
-                        fontWeight: FontWeight.bold),
-                  ),
-                ),
-
-                const SizedBox(height: 20),
-
-                // Nút đăng nhập
-                SizedBox(
-                  width: double.infinity,
-                  height: 55,
-                  child: ElevatedButton(
-                    onPressed: () {
-                      if (_formKey.currentState!.validate()) {
-                        ref.read(loginActionProvider).login(
-                              _emailController.text.trim(),
-                              _passController.text.trim(),
-                            );
-                      }
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(15)),
-                      elevation: 0,
+                    // Hero court image
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: AspectRatio(
+                        aspectRatio: 16 / 9.5,
+                        child: Image.asset(
+                          'assets/images/chitiet.png',
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Container(
+                            color: AppColors.primaryDark,
+                            child: const Icon(
+                              Icons.sports_tennis_rounded,
+                              size: 56,
+                              color: AppColors.accentLime,
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
-                    child: const Text("ĐĂNG NHẬP",
-                        style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16)),
-                  ),
-                ),
+                    const SizedBox(height: 20),
 
-                const SizedBox(height: 30),
-                GestureDetector(
-                    onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => const RegisterScreen())),
-                    child: RichText(
-                        text: const TextSpan(
-                            text: "Chưa có tài khoản? ",
-                            style: TextStyle(color: AppColors.textPrimary),
+                    const CauNoiPill(
+                      label: 'CHÀO MỪNG BẠN TRỞ LẠI',
+                      backgroundColor: AppColors.accentLime,
+                      textColor: AppColors.primaryDark,
+                    ),
+                    const SizedBox(height: 12),
+
+                    const Text(
+                      'Sân đã sẵn sàng.\nBạn thì sao?',
+                      style: TextStyle(
+                        fontSize: 30,
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.primaryDark,
+                        height: 1.15,
+                        letterSpacing: -0.6,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Đặt sân dễ dàng, tìm đồng đội hợp trình độ và cùng nhau lên sân.',
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: AppColors.textSecondary,
+                        height: 1.45,
+                      ),
+                    ),
+                    const SizedBox(height: 22),
+
+                    const Text(
+                      'Email',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextFormField(
+                      controller: _emailController,
+                      validator: Validators.validateEmail,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: const InputDecoration(
+                        hintText: 'minhanh.tran@gmail.com',
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    const Text(
+                      'Mật khẩu',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextFormField(
+                      controller: _passController,
+                      obscureText: _obscurePassword,
+                      validator: Validators.validatePassword,
+                      decoration: InputDecoration(
+                        hintText: '••••••••••',
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _obscurePassword
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined,
+                            color: AppColors.textSecondary,
+                            size: 20,
+                          ),
+                          onPressed: () {
+                            setState(() => _obscurePassword = !_obscurePassword);
+                          },
+                        ),
+                      ),
+                    ),
+
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => const ForgotPasswordScreen(),
+                            ),
+                          );
+                        },
+                        child: const Text(
+                          'Quên mật khẩu?',
+                          style: TextStyle(
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+
+                    ElevatedButton(
+                      onPressed: () {
+                        if (_formKey.currentState!.validate()) {
+                          ref.read(loginActionProvider).login(
+                                _emailController.text.trim(),
+                                _passController.text.trim(),
+                              );
+                        }
+                      },
+                      child: const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text('Đăng nhập'),
+                          SizedBox(width: 8),
+                          Icon(Icons.arrow_forward_rounded, size: 18),
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(height: 22),
+                    Center(
+                      child: GestureDetector(
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const RegisterScreen(),
+                          ),
+                        ),
+                        child: RichText(
+                          text: const TextSpan(
+                            text: 'Chưa có tài khoản?  ',
+                            style: TextStyle(
+                              color: AppColors.textPrimary,
+                              fontSize: 14,
+                            ),
                             children: [
-                          TextSpan(
-                              text: "Đăng ký ngay",
-                              style: TextStyle(
+                              TextSpan(
+                                text: 'Đăng ký ngay',
+                                style: TextStyle(
                                   color: AppColors.primary,
-                                  fontWeight: FontWeight.bold,
-                                  decoration: TextDecoration.underline))
-                        ]))),
-              ],
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    const Center(
+                      child: Text(
+                        'Bằng việc tiếp tục, bạn đồng ý với Điều khoản sử dụng và Chính sách bảo mật của Cầu Nối.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: AppColors.textSecondary,
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
